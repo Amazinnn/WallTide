@@ -1,0 +1,22 @@
+{
+  "contractVersion": 1,
+  "id": "pixiv",
+  "name": "Pixiv",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 14000,
+  "defaultProxy": true,
+  "baseUrl": "https://www.pixiv.net",
+  "assetKind": "original",
+  "assetExt": ".jpg",
+  "needsReferer": true,
+  "refererOrigin": "https://www.pixiv.net/",
+  "previewHosts": ["i.pximg.net"],
+  "supportsTagSearch": true,
+  "paging": "page",
+  "maxItems": 60,
+  "hasVariants": true,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": true
+}

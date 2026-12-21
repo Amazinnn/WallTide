@@ -1,0 +1,20 @@
+{
+  "contractVersion": 1,
+  "id": "wallpaperscraft",
+  "name": "WallpapersCraft",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 24000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "needsReferer": true,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": true,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "baseUrl": "https://wallpaperscraft.com",
+  "refererOrigin": "https://wallpaperscraft.com/",
+  "maxItems": 15
+}

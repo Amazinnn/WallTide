@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "bing",
+  "name": "必应壁纸",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 9000,
+  "defaultProxy": false,
+  "assetKind": "preview_only",
+  "baseUrl": "https://bing.ee123.net",
+  "needsReferer": true,
+  "refererOrigin": "https://bing.ee123.net/",
+  "supportsTagSearch": false,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

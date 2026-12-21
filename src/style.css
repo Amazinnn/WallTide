@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 深色液态玻璃固定主题：本应用不提供浅色档（浅色会让整屏发白，与视觉契约冲突） */
+:root {
+  --bg: #09090b;
+  --panel: rgba(39, 39, 42, 0.72);
+  --panel-border: rgba(255, 255, 255, 0.09);
+  --text: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent: #f8fafc;
+}
+
+* {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  overflow: hidden;
+}
+
+/* 液态玻璃：三档参数预设（specs/visual-system） */
+.glass {
+  background: var(--panel);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+}
+
+html[data-glass='light'] .glass {
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+html[data-glass='heavy'] .glass {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+}
+
+/* 原生窗口拖拽区 */
+.drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 微交互基线：150-300ms；>500ms 的 UI 过渡禁止 */
+.t-micro {
+  transition:
+    background-color 200ms ease-out,
+    opacity 200ms ease-out,
+    border-color 200ms ease-out;
+}
+.t-panel {
+  transition:
+    transform 250ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 250ms ease-out;
+}
+
+/* 减弱动效（prefers-reduced-motion 或设置开关） */
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.skeleton {
+  animation: breathe 1.6s ease-in-out infinite;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  border-radius: 8px;
+}
+
+.tooltip-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 3px 8px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  z-index: 60;
+}
+.tip-host:hover > .tooltip-bubble,
+.tip-host:focus-visible > .tooltip-bubble {
+  opacity: 1;
+  transition-delay: 500ms; /* 悬停约 0.5s 浮出（specs/visual-system） */
+}
+
+/*
+ * .tip-host 故意不声明 position —— 只作为「气泡承载」的标记类。
+ *
+ * 历史事故（ADR-0007）：这里原本有 `position: relative`，而本文件位于
+ * `@tailwind utilities` 之后 —— 同特异性下后写者胜，于是把卡片的
+ * `.absolute` 覆盖成了 relative，收藏/下载两钮退回文档流、堆到图片左上角。
+ * 注意：改成 `position: static` 是同一个坑（static 也会盖掉 absolute），
+ * 唯一正确的写法是「不写」。需要锚定气泡的宿主，在使用处显式加 `relative`。
+ */

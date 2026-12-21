@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "qiyubizhi",
+  "name": "奇遇壁纸",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 10000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "baseUrl": "https://www.qiyubizhi.top",
+  "needsReferer": false,
+  "assetExt": ".webp",
+  "supportsTagSearch": true,
+  "paging": "none",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

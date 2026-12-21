@@ -1,0 +1,21 @@
+{
+  "contractVersion": 1,
+  "id": "lw4free",
+  "name": "LiveWallpapers4Free",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 12000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "assetExt": ".mp4",
+  "baseUrl": "https://livewallpapers4free.com",
+  "needsReferer": true,
+  "refererOrigin": "https://livewallpapers4free.com/",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "maxItems": 12,
+  "hasVariants": true,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

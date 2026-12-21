@@ -1,0 +1,18 @@
+{
+  "contractVersion": 1,
+  "id": "safebooru",
+  "name": "Safebooru",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 15000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "baseUrl": "https://safebooru.org",
+  "needsReferer": false,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

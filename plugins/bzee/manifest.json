@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "bzee",
+  "name": "Bzee 视觉",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 10000,
+  "defaultProxy": false,
+  "baseUrl": "https://www.bzee.cn",
+  "assetKind": "original",
+  "assetExt": ".webp",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "maxItems": 24,
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": true
+}

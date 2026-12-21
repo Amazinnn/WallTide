@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+build/icon.ico.tmp
+*.log
+*.sqlite*
+*.db
+*.tmp
+.vscode/
+.idea/

@@ -1,0 +1,20 @@
+{
+  "contractVersion": 1,
+  "id": "wallspic",
+  "name": "Wallspic",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 20000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "baseUrl": "https://wallspic.com",
+  "needsReferer": false,
+  "supportsTagSearch": false,
+  "paging": "page",
+  "maxItems": 30,
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "assetExt": ".jpg"
+}

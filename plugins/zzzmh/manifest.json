@@ -1,0 +1,21 @@
+{
+  "contractVersion": 1,
+  "id": "zzzmh",
+  "name": "极简壁纸",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 18000,
+  "defaultProxy": false,
+  "assetKind": "preview_only",
+  "needsReferer": true,
+  "supportsTagSearch": true,
+  "paging": "offset",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "baseUrl": "https://bz.zzzmh.cn",
+  "refererOrigin": "https://bz.zzzmh.cn/",
+  "assetExt": ".webp",
+  "maxItems": 24
+}

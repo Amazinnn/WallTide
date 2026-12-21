@@ -1,0 +1,72 @@
+Audio-reactive presets
+
+中轴镜像 — CAVA (MIT), Karl Stavestrand
+https://github.com/karlstav/cava/blob/505cbf6dc19be0e0aaf082b5b35f1031102c5e97/output/shaders/bar_spectrum.frag
+Adapted for WebGL2, mirrored bars, transparent composition, and peak markers.
+
+低音双环 — Soundscape BeatShockwave (MIT), Kai & Christian
+https://github.com/kai-claw/soundscape/blob/14d41c6880ec788d6275cf06dbc2881b82f4d647/src/components/BeatShockwave.tsx
+Adapted to draw two offset rings from the desktop audio frames.
+
+频谱地形 — Chrome Music Lab Spectrogram (Apache-2.0), Copyright 2016 Google Inc.
+https://github.com/googlecreativelab/chrome-music-lab/tree/e54bb414908da2b6286a6ad6431a5fcf8b68dc3f/spectrogram/src/bin/shaders
+Adapted the Sonogram shaders for the desktop frequency history and transparency.
+
+万花筒 — Butterchurn 2.6.7 (MIT), Jordan Berg
+https://github.com/jberg/butterchurn/tree/d90f271be02969d8f16a3ed6b6960c971da6eff9
+Kaleido Bloom — Audiofilus (MIT), Copyright 2026 Juan Villacorta
+https://github.com/juanvillacortac/audiofilus/blob/de3e97445f148a420ddc58b26efbf733d3d498a2/internal/milkdrop/presets/kaleido-bloom.milk
+Adapted the preset equations for Butterchurn. The lens samples the prior frame.
+Bundled helpers: Babel Runtime 7.29.19 and Math Extensions 0.0.2 (MIT).
+
+封面双波形 — Butterchurn BasicWaveform (MIT), Jordan Berg
+https://github.com/jberg/butterchurn/blob/d90f271be02969d8f16a3ed6b6960c971da6eff9/src/rendering/waves/basicWaveform.js
+Adapted the recursive smoothing for independent left and right traces.
+
+霓虹碎片环 / 底边细频谱 / 唱片式圆环 — CAVA (MIT), Karl Stavestrand
+The bar spectrum source above is adapted for interpolated bands, separate bar
+width and spacing, and radial and horizontal composition.
+
+点阵光环 — three.js (MIT), the three.js authors
+https://github.com/mrdoob/three.js/blob/1939c35f2d92a4c870568da011aab54dabdfdd30/examples/webgl_buffergeometry_custom_attributes_particles.html
+Adapted its point-size attenuation and per-point tint. Uses a procedural
+particle disc and audio-driven geometry.
+
+新场景的节拍触发 — Soundscape BeatShockwave (MIT), Kai & Christian
+The threshold crossing and cooldown from the source above drive bounded
+particle emission or a short light pulse.
+
+The accompanying visualizer-licenses directory contains the license texts.
+
+MIT License
+
+NAudio.Core and NAudio.Wasapi
+Copyright (c) Mark Heath 2023
+https://github.com/naudio/NAudio
+
+Vortice.Windows and Vortice.Mathematics
+Copyright (c) Amer Koleci and Contributors
+https://github.com/amerkoleci/Vortice.Windows
+https://github.com/amerkoleci/Vortice.Mathematics
+
+SharpGen.Runtime and SharpGen.Runtime.COM
+Copyright (c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci
+https://github.com/SharpGenTools/SharpGenTools
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

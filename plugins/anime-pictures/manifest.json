@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "anime-pictures",
+  "name": "AnimePictures",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 12000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "baseUrl": "https://anime-pictures.net",
+  "needsReferer": false,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": true,
+  "sessionHome": "https://anime-pictures.net/",
+  "probeUnsupported": true
+}

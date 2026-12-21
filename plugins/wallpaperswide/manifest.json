@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "wallpaperswide",
+  "name": "WallpapersWide",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 16000,
+  "defaultProxy": true,
+  "baseUrl": "https://wallpaperswide.com",
+  "assetKind": "original",
+  "assetExt": ".jpg",
+  "supportsTagSearch": true,
+  "paging": "none",
+  "maxItems": 12,
+  "hasVariants": true,
+  "sessionPage": true,
+  "sessionAsset": false,
+  "sessionHome": "https://wallpaperswide.com/"
+}

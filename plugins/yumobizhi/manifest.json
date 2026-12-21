@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "yumobizhi",
+  "name": "雨墨壁纸",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 10000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "needsReferer": false,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "baseUrl": "https://www.yumobizhi.top",
+  "assetExt": ".webp"
+}

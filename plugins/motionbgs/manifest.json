@@ -1,0 +1,20 @@
+{
+  "contractVersion": 1,
+  "id": "motionbgs",
+  "name": "MotionBGs",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 20000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "baseUrl": "https://motionbgs.com",
+  "needsReferer": false,
+  "supportsTagSearch": false,
+  "paging": "page",
+  "maxItems": 24,
+  "hasVariants": true,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "assetExt": ".mp4"
+}

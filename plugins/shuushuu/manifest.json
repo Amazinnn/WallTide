@@ -1,0 +1,18 @@
+{
+  "contractVersion": 1,
+  "id": "shuushuu",
+  "name": "e-shuushuu",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 15000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "baseUrl": "https://e-shuushuu.net",
+  "needsReferer": false,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

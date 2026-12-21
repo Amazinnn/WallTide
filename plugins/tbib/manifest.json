@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "tbib",
+  "name": "TBIB",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 18000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "baseUrl": "https://tbib.org",
+  "needsReferer": true,
+  "refererOrigin": "https://tbib.org/",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

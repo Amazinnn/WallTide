@@ -1,0 +1,20 @@
+{
+  "contractVersion": 1,
+  "id": "desktophut",
+  "name": "DesktopHut",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1500,
+  "timeoutMs": 25000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "baseUrl": "https://www.desktophut.com",
+  "needsReferer": false,
+  "supportsTagSearch": false,
+  "paging": "page",
+  "maxItems": 3,
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "assetExt": ".mp4"
+}

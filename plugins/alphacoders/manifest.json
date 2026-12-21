@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "alphacoders",
+  "name": "Wallpaper Abyss",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2500,
+  "timeoutMs": 20000,
+  "defaultProxy": true,
+  "baseUrl": "https://wall.alphacoders.com",
+  "assetKind": "original",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "maxItems": 30,
+  "hasVariants": true,
+  "sessionPage": true,
+  "sessionAsset": false,
+  "sessionHome": "https://wall.alphacoders.com/",
+  "probeUnsupported": true
+}

@@ -1,0 +1,21 @@
+{
+  "contractVersion": 1,
+  "id": "dpm",
+  "name": "故宫壁纸",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 9000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "baseUrl": "https://www.dpm.org.cn",
+  "needsReferer": true,
+  "refererOrigin": "https://www.dpm.org.cn/lights/royal.html",
+  "assetExt": ".jpg",
+  "supportsTagSearch": false,
+  "paging": "page",
+  "maxItems": 24,
+  "hasVariants": true,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false
+}

@@ -1,0 +1,16 @@
+{
+  "contractVersion": 1,
+  "id": "konachan",
+  "name": "Konachan",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2000,
+  "timeoutMs": 9000,
+  "defaultProxy": true,
+  "baseUrl": "https://konachan.net",
+  "assetKind": "original",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false
+}

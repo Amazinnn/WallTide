@@ -1,0 +1,16 @@
+{
+  "maxSensitivity": 8,
+  "palettes": {
+    "极光": ["#2cff99", "#70faff", "#7e8bff"],
+    "暮色": ["#fd72b2", "#b693ff", "#78ebfc"],
+    "余晖": ["#ff9456", "#ffe98a", "#fff8dc"],
+    "冰川": ["#739aff", "#b0edf9", "#f1f8ff"]
+  },
+  "defaults": {
+    "cover-wave": {"x": 0.5, "y": 0.5, "size": 0.72, "palette": "冰川"},
+    "neon-ring": {"x": 0.5, "y": 0.51, "size": 0.65, "palette": "极光"},
+    "point-halo": {"x": 0.65, "y": 0.52, "size": 0.73, "palette": "余晖"},
+    "edge-spectrum": {"x": 0.5, "y": 0.93, "size": 0.76, "palette": "冰川"},
+    "record-ring": {"x": 0.29, "y": 0.54, "size": 0.65, "palette": "余晖"}
+  }
+}

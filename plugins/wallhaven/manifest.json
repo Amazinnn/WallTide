@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "wallhaven",
+  "name": "Wallhaven",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1100,
+  "timeoutMs": 9000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "needsReferer": true,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "baseUrl": "https://wallhaven.cc/api/v1",
+  "refererOrigin": "https://wallhaven.cc/"
+}

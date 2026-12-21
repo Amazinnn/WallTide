@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "wallpapercave",
+  "name": "WallpaperCave",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 20000,
+  "defaultProxy": false,
+  "assetKind": "original",
+  "baseUrl": "https://wallpapercave.com",
+  "supportsTagSearch": false,
+  "paging": "none",
+  "maxItems": 24,
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": true,
+  "assetExt": ".jpg"
+}

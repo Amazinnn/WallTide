@@ -1,0 +1,17 @@
+{
+  "contractVersion": 1,
+  "id": "wallhaven-mirror",
+  "name": "Wallhaven 镜像",
+  "entry": "entry.cjs",
+  "minIntervalMs": 1200,
+  "timeoutMs": 9000,
+  "defaultProxy": false,
+  "baseUrl": "https://wallhaven.clbug.com/api/v1",
+  "refererOrigin": "https://wallhaven.clbug.com/",
+  "assetKind": "original",
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false
+}

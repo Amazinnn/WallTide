@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "id": "wallhere",
+  "name": "WallHere",
+  "entry": "entry.cjs",
+  "minIntervalMs": 2500,
+  "timeoutMs": 20000,
+  "defaultProxy": true,
+  "assetKind": "original",
+  "needsReferer": true,
+  "supportsTagSearch": true,
+  "paging": "page",
+  "hasVariants": false,
+  "sessionPage": false,
+  "sessionAsset": false,
+  "probeUnsupported": false,
+  "baseUrl": "https://wallhere.com",
+  "refererOrigin": "https://wallhere.com/"
+}
