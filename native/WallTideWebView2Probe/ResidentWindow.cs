@@ -108,6 +108,7 @@ internal sealed class ResidentWindow : IDisposable
         window.Opacity = 1;
         window.ShowInTaskbar = true;
         window.Show();
+        if (!IsWindowVisible(window.Handle)) ShowWindow(window.Handle, 5);
         window.Activate();
     }
 
@@ -126,4 +127,8 @@ internal sealed class ResidentWindow : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr handle);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr handle, int command);
 }
