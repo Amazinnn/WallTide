@@ -32,6 +32,7 @@ webview.addEventListener('message', ({ data }) => {
       disconnected = true
       for (const call of pending.values()) call.reject(new Error('后台进程已退出'))
       pending.clear()
+      for (const handler of subscriptions.get('app:error') ?? []) handler(null, '后台进程已退出')
     }
     for (const handler of subscriptions.get(message.event) ?? []) handler(null, message.payload)
     return
@@ -42,6 +43,16 @@ webview.addEventListener('message', ({ data }) => {
   if (message.error) call.reject(new Error(message.error))
   else call.resolve(message.result)
 })
+
+window.addEventListener('keydown', (event) => {
+  if (!event.ctrlKey) return
+  const step = event.key === '+' || event.key === '=' || event.key === 'Add' ? 1
+    : event.key === '-' || event.key === 'Subtract' ? -1 : event.key === '0' ? 0 : null
+  if (step === null) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  invoke('win:zoom', step).catch(console.error)
+}, true)
 
 window.walltideWebViewTransport = {
   contextBridge: { exposeInMainWorld: (key, value) => { window[key] = value } },

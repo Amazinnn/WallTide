@@ -2,6 +2,10 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const readline = require('node:readline')
 
+// Win32 window geometry must be in physical pixels, like the Electron main process.
+const user32 = require('koffi').load('user32.dll')
+user32.func('SetProcessDpiAwarenessContext', 'bool', ['intptr_t'])(-4)
+
 const root = path.resolve(process.argv[2])
 const userData = path.resolve(process.argv[3])
 const fixturePlugins = process.argv[4]

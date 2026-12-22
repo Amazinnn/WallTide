@@ -17,12 +17,18 @@ internal sealed class ResidentWindow : IDisposable
     private bool closeToTray = true;
     private bool quitting;
     private bool fixtureLogin;
+    private bool rendererReady;
+    private bool showRequested;
+    private bool openWallpaperRequested;
 
-    public ResidentWindow(Form window, string root, bool installed, bool fixture)
+    public event Action<bool>? Revealed;
+
+    public ResidentWindow(Form window, string root, bool installed, bool fixture, bool foreground)
     {
         this.window = window;
         this.installed = installed;
         this.fixture = fixture;
+        showRequested = foreground;
         if (!fixture)
         {
             using var source = new Bitmap(Path.Combine(root, "electron", "assets", "app-icon.png"));
@@ -103,13 +109,34 @@ internal sealed class ResidentWindow : IDisposable
     }
 
     public void Show()
+        => Show(false);
+
+    public void Show(bool openWallpaper)
     {
+        showRequested = true;
+        openWallpaperRequested |= openWallpaper;
+        if (!rendererReady) return;
+        showRequested = false;
         if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal;
         window.Opacity = 1;
         window.ShowInTaskbar = true;
         window.Show();
         if (!IsWindowVisible(window.Handle)) ShowWindow(window.Handle, 5);
         window.Activate();
+        Revealed?.Invoke(openWallpaperRequested);
+        openWallpaperRequested = false;
+    }
+
+    public void NavigationStarted()
+    {
+        rendererReady = false;
+        showRequested |= window.Visible && window.Opacity == 1;
+    }
+
+    public void NavigationCompleted()
+    {
+        rendererReady = true;
+        if (showRequested) Show();
     }
 
     public void Quit()

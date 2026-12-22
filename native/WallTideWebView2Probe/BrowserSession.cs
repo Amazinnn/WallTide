@@ -24,7 +24,7 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
                 browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
                 browser.CoreWebView2.DownloadStarting += (_, e) => e.Cancel = true;
             }
-            if (home != null) await Navigate(home, 2 * 1024 * 1024, token);
+            if (home != null) await Navigate(home, 0, token);
             return await Navigate(url, Math.Clamp(maxBytes, 1, 128 * 1024 * 1024), token);
         }
         finally { queue.Release(); }
@@ -35,8 +35,9 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
         if (!Uri.TryCreate(address, UriKind.Absolute, out var requested) || !IsWebUrl(requested))
             throw new ArgumentException("无效的会话资源地址");
         var web = browser!.CoreWebView2;
-        var result = new TaskCompletionSource<Resource>();
+        var result = new TaskCompletionSource<Resource>(TaskCreationOptions.RunContinuationsAsynchronously);
         string current = requested.AbsoluteUri;
+        ulong? navigationId = null;
         bool receiving = false;
         void Starting(object? _sender, CoreWebView2NavigationStartingEventArgs e)
         {
@@ -45,15 +46,26 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
                 e.Cancel = true;
                 return;
             }
+            if (navigationId.HasValue ? navigationId.Value != e.NavigationId : target.AbsoluteUri != current)
+            {
+                e.Cancel = true;
+                return;
+            }
+            navigationId = e.NavigationId;
             current = target.AbsoluteUri;
         }
         void Completed(object? _sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (!receiving && !e.IsSuccess) result.TrySetException(new IOException(e.WebErrorStatus.ToString()));
+            if (e.NavigationId != navigationId || receiving) return;
+            if (!e.IsSuccess)
+                result.TrySetException(new IOException(e.HttpStatusCode >= 400 ? "HTTP " + e.HttpStatusCode : e.WebErrorStatus.ToString()));
+            else if (maxBytes == 0)
+                result.TrySetResult(new Resource([], null, e.HttpStatusCode));
         }
         async void Response(object? _sender, CoreWebView2WebResourceResponseReceivedEventArgs e)
         {
-            if (e.Request.Uri != current || receiving || e.Response.StatusCode is >= 300 and < 400) return;
+            if (maxBytes == 0 || navigationId == null || e.Request.Uri != current || receiving || e.Response.StatusCode is >= 300 and < 400)
+                return;
             receiving = true;
             try
             {

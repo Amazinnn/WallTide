@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 internal sealed class NodeBackend : IDisposable
 {
@@ -42,19 +43,34 @@ internal sealed class NodeBackend : IDisposable
         process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the WallTide backend.");
     }
 
-    public void Connect(CoreWebView2 web, Form window, string assets, ResidentWindow resident, Func<string, bool> trustedSource)
+    public void Connect(WebView2 view, Form window, string assets, ResidentWindow resident, Func<string, bool> trustedSource)
     {
+        var web = view.CoreWebView2;
         browserSession = new BrowserSession(web.Environment);
         _ = Receive(web, assets, resident);
-        window.VisibleChanged += (_, _) =>
+        resident.Revealed += openWallpaper =>
         {
-            if (window.Visible) NotifyRenderer(web, "win:shown");
+            NotifyRenderer(web, "win:shown");
+            if (openWallpaper) NotifyRenderer(web, "wallpaper:open-page");
+        };
+        web.NavigationStarting += (_, navigation) =>
+        {
+            if (!navigation.Cancel && trustedSource(navigation.Uri)) resident.NavigationStarted();
         };
         web.NavigationCompleted += (_, navigation) =>
         {
             if (!navigation.IsSuccess || !trustedSource(web.Source)) return;
             Send("host:ready");
-            if (window.Visible && window.Opacity == 1) NotifyRenderer(web, "win:shown");
+            resident.NavigationCompleted();
+        };
+        web.NewWindowRequested += (_, request) =>
+        {
+            request.Handled = true;
+            try { OpenExternal(request.Uri); }
+            catch (Exception error)
+            {
+                web.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = "app:error", payload = error.Message }));
+            }
         };
         web.WebMessageReceived += (_, message) =>
         {
@@ -72,11 +88,14 @@ internal sealed class NodeBackend : IDisposable
                     case "win:max": window.WindowState = window.WindowState == FormWindowState.Maximized
                         ? FormWindowState.Normal : FormWindowState.Maximized; break;
                     case "win:close": window.Close(); break;
+                    case "win:zoom":
+                        if (request.TryGetProperty("payload", out var zoom) && zoom.ValueKind == JsonValueKind.Number &&
+                            zoom.TryGetInt32(out int step) && step is -1 or 0 or 1)
+                            view.ZoomFactor = step == 0 ? 1 : Math.Clamp(view.ZoomFactor + step * 0.1, 0.3, 3);
+                        break;
                     case "app:openExternal":
-                        if (request.TryGetProperty("payload", out var payload) && payload.ValueKind == JsonValueKind.String &&
-                            Uri.TryCreate(payload.GetString(), UriKind.Absolute, out var uri) &&
-                            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
-                            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+                        if (request.TryGetProperty("payload", out var payload) && payload.ValueKind == JsonValueKind.String)
+                            OpenExternal(payload.GetString());
                         break;
                     case "download:pickDir":
                         using (var dialog = new FolderBrowserDialog { Description = "选择保存位置" })
@@ -102,6 +121,13 @@ internal sealed class NodeBackend : IDisposable
                     web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id = callId, error = error.Message }));
             }
         };
+    }
+
+    private static void OpenExternal(string? url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
     }
 
     private void Send(string channel, object? payload = null)
@@ -135,11 +161,7 @@ internal sealed class NodeBackend : IDisposable
                     {
                         case "tray:update": resident.UpdateTray(payload, index => Send("host:tray", index)); break;
                         case "window:quit": resident.Quit(); break;
-                        case "window:show":
-                            resident.Show();
-                            NotifyRenderer(web, "win:shown");
-                            if (payload.GetProperty("openWallpaper").GetBoolean()) NotifyRenderer(web, "wallpaper:open-page");
-                            break;
+                        case "window:show": resident.Show(payload.GetProperty("openWallpaper").GetBoolean()); break;
                     }
                 }
                 else web.PostWebMessageAsJson(message);

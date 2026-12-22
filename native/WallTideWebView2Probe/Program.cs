@@ -41,10 +41,10 @@ internal static class Program
             if (!background) activation!.Set();
             return 0;
         }
-        using var view = new WebView2 { Dock = DockStyle.Fill };
+        using var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(24, 24, 27) };
         using Form window = backendRoot != null ? new WorkbenchWindow() : new Form { ClientSize = new Size(1200, 760) };
-        window.ShowInTaskbar = !probe && !background;
-        window.Opacity = probe || background ? 0 : 1;
+        window.ShowInTaskbar = !probe && backendRoot == null;
+        window.Opacity = probe || backendRoot != null ? 0 : 1;
         window.Controls.Add(view);
         int exit = 0;
         var timer = Stopwatch.StartNew();
@@ -74,15 +74,17 @@ internal static class Program
                 web.SetVirtualHostNameToFolderMapping("walltide-probe.invalid", Path.GetFullPath(assets),
                     CoreWebView2HostResourceAccessKind.Deny);
                 web.NavigationStarting += (_, navigation) => navigation.Cancel = !IsAppPage(navigation.Uri);
-                web.NewWindowRequested += (_, request) => request.Handled = true;
                 if (backendRoot != null)
                 {
                     web.Settings.IsNonClientRegionSupportEnabled = true;
+                    web.Settings.IsZoomControlEnabled = false;
+                    web.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
                     resident = new ResidentWindow(window, Path.GetFullPath(backendRoot),
-                        string.Equals(Path.GetFullPath(backendRoot), packagedBackend, StringComparison.OrdinalIgnoreCase), backendProbe);
+                        string.Equals(Path.GetFullPath(backendRoot), packagedBackend, StringComparison.OrdinalIgnoreCase),
+                        backendProbe, !background && !probe);
                     backend = new NodeBackend(Path.GetFullPath(backendRoot), data,
                         Option(args, "--fixture-plugins="), window, backendProbe);
-                    backend.Connect(web, window, assets, resident, IsAppPage);
+                    backend.Connect(view, window, assets, resident, IsAppPage);
                     string bridge = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "backend-bridge.js"));
                     string preload = File.ReadAllText(Path.Combine(backendRoot, "electron", "preload.cjs"));
                     await web.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -99,6 +101,7 @@ internal static class Program
                     if (backendProbe) await VerifyBackend(web, deadline.Token);
                     return;
                 }
+                web.NewWindowRequested += (_, request) => request.Handled = true;
                 web.WebMessageReceived += (_, message) =>
                 {
                     if (!IsAppPage(message.Source)) return;
@@ -202,14 +205,48 @@ internal static class Program
     {
         await WaitFor(() => web.ExecuteScriptAsync("!!window.__stores && !!document.querySelector('main input')"), token);
         await web.ExecuteScriptAsync("""
+            (() => {
+              const log = console.log.bind(console)
+              window.feedWorkerProof = false
+              console.log = (...args) => {
+                if (args.some(value => typeof value === 'string' && value.startsWith('[rec] score ok'))) window.feedWorkerProof = true
+                log(...args)
+              }
+            })()
+            """).WaitAsync(token);
+        double initialDpr = JsonSerializer.Deserialize<double>(await web.ExecuteScriptAsync("devicePixelRatio").WaitAsync(token));
+        await VerifyZoom(web, "=", initialDpr * 1.1, token);
+        await VerifyZoom(web, "-", initialDpr, token);
+        await VerifyZoom(web, "+", initialDpr * 1.1, token);
+        await VerifyZoom(web, "0", initialDpr, token);
+        await web.ExecuteScriptAsync("""
             (async () => {
               try {
                 const store = await window.__stores.useAppStore()
+                await store.loadFeed()
+                for (let attempt = 0; store.feedLoading && attempt < 80; attempt++)
+                  await new Promise(resolve => setTimeout(resolve, 50))
+                if (!store.feedPosts.some(item => item.source === 'walltide-fixture')) throw Error('Recommendation did not receive the fixture')
+                if (!window.feedWorkerProof) throw Error('Recommendation did not use the worker')
                 await store.runSearch('walltidefixture')
                 const post = store.merged.find(entry => entry.source === 'walltide-fixture')
                 if (!post) throw Error(store.searchError || store.results[0]?.error || 'Vue search did not return the fixture result')
+                store.openLightbox(post)
+                let previewLoaded = false
+                for (let attempt = 0; attempt < 80; attempt++) {
+                  const img = document.querySelector('[data-lightbox] img')
+                  if (img?.complete && img.naturalWidth === 1) { previewLoaded = true; break }
+                  await new Promise(resolve => setTimeout(resolve, 50))
+                }
+                if (!previewLoaded) throw Error('Image preview did not decode in the workbench')
+                store.closeLightbox()
                 const detail = await window.api.detail(post.source, post.source_id)
                 if (detail.title !== post.title) throw Error('Detail did not round trip')
+                const author = await window.api.authorWorks(post.source, 'fixture-author', 1)
+                if (!author.ok || !author.posts.some(item => item.source_id === post.source_id)) throw Error('Author results did not round trip')
+                const following = await window.api.follow({ source: post.source, uploader: 'fixture-author', display: 'Fixture author' })
+                if (!following.ok || !(await window.api.follows(post.source)).some(item => item.uploader === 'fixture-author'))
+                  throw Error('Following an author did not persist')
                 const added = await window.api.createFolder('WebView2 proof')
                 if (!added.ok) throw Error('Creating a folder failed')
                 await window.api.favorite(post, 'WebView2 proof')
@@ -221,6 +258,22 @@ internal static class Program
                 if (!fetched.ok || new Uint8Array(fetched.bytes)[0] !== 0x89) throw Error('Binary reply did not round trip')
                 const saved = await window.api.downloadSave(post, fetched.bytes, '.png')
                 if (!saved.ok) throw Error('Binary download could not save: ' + saved.error)
+                const queued = await window.api.download({
+                  ...post, source_id: 'retry', full_url: new URL('/retry.png', post.full_url).href
+                })
+                async function waitForDownload(status) {
+                  let task
+                  for (let attempt = 0; attempt < 240; attempt++) {
+                    const tasks = await window.api.downloads()
+                    task = tasks.find(item => item.id === queued.id)
+                    if (task?.status === status) return task
+                    await new Promise(resolve => setTimeout(resolve, 50))
+                  }
+                  throw Error('Download did not reach ' + status + ': ' + task?.status + ' ' + task?.error)
+                }
+                if (!(await waitForDownload('failed')).error) throw Error('Download failure had no error')
+                await window.api.downloadRetry(queued.id)
+                await waitForDownload('done')
                 const applied = await window.api.wallpaperApplyNow({
                   mode: 'single', folder: 'WebView2 proof', imageId: 'walltide-fixture:one', fillMode: 'fill'
                 })
@@ -232,7 +285,8 @@ internal static class Program
                 const tray = await window.api.setStartupSetting('trayResident', false)
                 if (tray.trayResident) throw Error('Close to tray preference failed')
                 window.backendProof = { search: true, favorite: true, settings: true, binaryDownload: true,
-                  staticWallpaper: true, loginSetting: true, traySetting: true }
+                  staticWallpaper: true, loginSetting: true, traySetting: true, author: true, following: true,
+                  downloadRetry: true, keyboardZoom: true, recommendationWorker: true, preview: true }
               } catch (error) { window.backendProof = { error: error.message } }
             })()
             """).WaitAsync(token);
@@ -241,6 +295,16 @@ internal static class Program
         using var json = JsonDocument.Parse(result);
         if (json.RootElement.TryGetProperty("error", out var error)) throw new InvalidOperationException(error.GetString());
         Console.WriteLine(result);
+    }
+
+    private static async Task VerifyZoom(CoreWebView2 web, string key, double expected, CancellationToken token)
+    {
+        await web.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+            JsonSerializer.Serialize(new { type = "keyDown", key, modifiers = 2 })).WaitAsync(token);
+        await web.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+            JsonSerializer.Serialize(new { type = "keyUp", key, modifiers = 2 })).WaitAsync(token);
+        await WaitFor(() => web.ExecuteScriptAsync(
+            FormattableString.Invariant($"Math.abs(devicePixelRatio - {expected}) < 0.01")), token);
     }
 
     private static bool IsAppPage(string? source) =>
