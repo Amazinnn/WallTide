@@ -172,6 +172,13 @@ internal sealed class Engine : ApplicationContext
                         surface!.PresentSpectrum(request.SourcePid, request.Texture, request.Width, request.Height);
                     }
                     break;
+                case "recordOpacity":
+                    if (!suspended && visual.Enabled && visual.Shape == "record-ring")
+                    {
+                        recordOpacity = (int)Math.Round(Math.Clamp(request.RecordOpacity, 0, 1) * 40);
+                        PresentRecordBase();
+                    }
+                    break;
                 case "clearSpectrum":
                     surface?.ClearSpectrum();
                     recordOpacity = 0;

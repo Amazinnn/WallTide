@@ -19,7 +19,6 @@
  * 「明明声明了却拿到 403」变成没法定位的谜题。
  */
 const netLib = require('../net.cjs')
-const { session } = require('electron')
 
 const COOKIE_SESSION_PARTITION = 'persist:session-fetch'
 
@@ -30,6 +29,7 @@ const COOKIE_SESSION_PARTITION = 'persist:session-fetch'
 async function sessionCookieHeader(domain) {
   if (!domain) return ''
   try {
+    const { session } = require('electron')
     const sess = session.fromPartition(COOKIE_SESSION_PARTITION)
     const list = await sess.cookies.get({ domain })
     if (!list.length) return ''

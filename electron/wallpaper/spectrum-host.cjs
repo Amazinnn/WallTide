@@ -30,11 +30,12 @@ function readSpectrumBackground(file, version) {
 }
 
 function textureArgs(texture) {
-  const { sharedTextureHandle, pixelFormat, codedSize, visibleRect, widgetType } = texture.textureInfo
+  const { handle: platformHandle, sharedTextureHandle, pixelFormat, codedSize, visibleRect, widgetType } = texture.textureInfo
+  const textureHandle = platformHandle?.ntHandle ?? sharedTextureHandle
   if (widgetType !== 'frame' || pixelFormat !== 'bgra' || visibleRect.x || visibleRect.y ||
       codedSize.width !== visibleRect.width || codedSize.height !== visibleRect.height ||
-      sharedTextureHandle.length !== 8) throw new Error('声音效果的离屏纹理格式不受支持')
-  const handle = Number(sharedTextureHandle.readBigUInt64LE())
+      !Buffer.isBuffer(textureHandle) || textureHandle.length !== 8) throw new Error('声音效果的离屏纹理格式不受支持')
+  const handle = Number(textureHandle.readBigUInt64LE())
   if (!Number.isSafeInteger(handle) || handle <= 0) throw new Error('声音效果的离屏纹理句柄无效')
   return { sourcePid: process.pid, texture: handle, ...codedSize }
 }
@@ -44,7 +45,8 @@ function hostSize(limit = 1080) {
   // Leave headroom for Chromium's aligned texture dimensions at fractional DPI.
   const maxWidth = limit === 2160 ? 3840 : 1880
   const scale = Math.min(1, maxWidth / (size.width * scaleFactor), limit / (size.height * scaleFactor))
-  return { width: Math.floor(size.width * scale), height: Math.floor(size.height * scale) }
+  // Electron's offscreen compositor uses a 1× backing surface even on a scaled monitor.
+  return { width: Math.floor(size.width * scaleFactor * scale), height: Math.floor(size.height * scaleFactor * scale) }
 }
 
 function createSpectrumHost(layout, nativeRequest, onFailure, image, version, readCover) {

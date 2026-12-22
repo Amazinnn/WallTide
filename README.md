@@ -16,6 +16,18 @@ npm run dev
 
 运行 `npm run dist` 生成 Windows x64 NSIS 安装包，输出到 `release/`。安装包包含 Electron 和动效组件所需的 .NET 桌面运行时。
 
+## WebView2 迁移预览
+
+预览版使用独立的安装位置与用户数据目录。在线和离线安装包使用相同的应用文件。在线包在缺少组件时下载 WebView2 与 .NET Desktop Runtime，离线包携带这两个运行时的安装程序。
+
+从干净检出运行 `npm ci`，然后调用以下脚本。使用 Windows x64 的 Node.js 24 和 .NET 8 SDK，并提供 NSIS 3 的 `makensis.exe` 及正在使用的 Node.js 版本附带的 `LICENSE`。
+
+```powershell
+& .\build\build-webview2.ps1 -MakeNsis C:\tools\NSIS\makensis.exe -NodeLicense C:\tools\node\LICENSE
+```
+
+要同时生成离线包，传入 `-OfflineWebViewInstaller` 和 `-OfflineDesktopInstaller`，分别指向 [WebView2 Evergreen Standalone Installer x64](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) 和 [.NET Desktop Runtime 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0)。构建产物位于 `release/webview2/`。
+
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。动效组件及音频可视化的第三方项目见 [第三方声明](native/WallpaperMotion/THIRD-PARTY-NOTICES.txt)。来源站点的图片由站点提供，对应权利归原权利人。

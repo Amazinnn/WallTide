@@ -2,7 +2,6 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
 const { createInterface } = require('node:readline')
-const { createSpectrumHost } = require('./spectrum-host.cjs')
 const { defaults, palettes, maxSensitivity } = require('./spectrum-presets.json')
 
 const shapes = ['bars', 'circle', 'mirror', 'ripples', 'terrain', 'kaleidoscope', ...Object.keys(defaults)]
@@ -76,7 +75,7 @@ function findExecutable(packaged) {
     .sort((a, b) => fs.statSync(b.replace(/\.exe$/, '.dll')).mtimeMs - fs.statSync(a.replace(/\.exe$/, '.dll')).mtimeMs)[0] || builds[0]
 }
 
-function createMotion({ packaged, onBands, onAudioStatus, onFailure, executable = findExecutable(packaged) }) {
+function createMotion({ packaged, onBands, onAudioStatus, onFailure, executable = findExecutable(packaged), spectrumFactory }) {
   const pending = new Map()
   let child
   let startup
@@ -198,7 +197,8 @@ function createMotion({ packaged, onBands, onAudioStatus, onFailure, executable 
         const options = args.visual
         const previous = spectrumHost
         if (options.enabled) {
-          candidate = createSpectrumHost(options, nativeRequest, error => {
+          const factory = spectrumFactory ?? require('./spectrum-host.cjs').createSpectrumHost
+          candidate = factory(options, nativeRequest, error => {
             spectrumHost?.dispose()
             spectrumHost = undefined
             void nativeRequest('visual', { visual: { enabled: false } }, false).catch(() => {})

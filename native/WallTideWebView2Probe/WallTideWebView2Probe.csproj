@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <Compile Include="../WallpaperMotion/DesktopSurface.cs" Link="DesktopSurface.cs" />
+    <Compile Include="../WallpaperMotion/AudioSpectrum.cs" Link="AudioSpectrum.cs" />
+    <None Update="bridge.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="backend-bridge.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="backend.cjs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

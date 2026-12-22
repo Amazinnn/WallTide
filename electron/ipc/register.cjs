@@ -1,5 +1,4 @@
 /* ipc/register.cjs — 全部 IPC 通道注册（main.cjs 与无头 E2E 探针共用） */
-const { shell, dialog, app } = require('electron')
 const { searchSources, upsertPosts, sanitizeVariants } = require('./search.cjs')
 const data = require('./data.cjs')
 const { defaultDownloadDir } = require('../download-dir.cjs')
@@ -15,6 +14,7 @@ function extOf(url) {
 /** @param {Electron.IpcMain} ipcMain @param {{db,registry,downloads,net,getWin}} ctx */
 function register(ipcMain, ctx) {
   const { db, registry, downloads, net, getWin } = ctx
+  const { shell, dialog, app } = ctx.platform ?? require('electron')
   // 浏览器会话取图器（只在需要时惰性创建窗口，见 ipc/session-fetch.cjs）
   const sessionFetcher = ctx.sessionFetcher || null
 

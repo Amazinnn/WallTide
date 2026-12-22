@@ -1,0 +1,57 @@
+const webview = globalThis.chrome.webview
+const pending = new Map()
+const subscriptions = new Map()
+let nextId = 0
+let disconnected = false
+
+function invoke(channel, payload) {
+  return new Promise((resolve, reject) => {
+    if (disconnected) {
+      reject(new Error('后台进程已退出'))
+      return
+    }
+    const id = ++nextId
+    const message = JSON.parse(JSON.stringify({ id, channel, payload }, (_key, value) => {
+      if (value instanceof ArrayBuffer) return { walltideBytes: new Uint8Array(value).toBase64() }
+      if (ArrayBuffer.isView(value)) {
+        return { walltideBytes: new Uint8Array(value.buffer, value.byteOffset, value.byteLength).toBase64() }
+      }
+      return value
+    }))
+    pending.set(id, { resolve, reject })
+    try { webview.postMessage(message) }
+    catch (error) { pending.delete(id); reject(error) }
+  })
+}
+
+webview.addEventListener('message', ({ data }) => {
+  const message = JSON.parse(JSON.stringify(data), (_key, value) =>
+    typeof value?.walltideBytes === 'string' ? Uint8Array.fromBase64(value.walltideBytes).buffer : value)
+  if (message.event) {
+    if (message.event === 'backend:exit') {
+      disconnected = true
+      for (const call of pending.values()) call.reject(new Error('后台进程已退出'))
+      pending.clear()
+    }
+    for (const handler of subscriptions.get(message.event) ?? []) handler(null, message.payload)
+    return
+  }
+  const call = pending.get(message.id)
+  if (!call) return
+  pending.delete(message.id)
+  if (message.error) call.reject(new Error(message.error))
+  else call.resolve(message.result)
+})
+
+window.walltideWebViewTransport = {
+  contextBridge: { exposeInMainWorld: (key, value) => { window[key] = value } },
+  ipcRenderer: {
+    invoke,
+    send: (channel, payload) => { invoke(channel, payload).catch(console.error) },
+    on(channel, handler) {
+      if (!subscriptions.has(channel)) subscriptions.set(channel, new Set())
+      subscriptions.get(channel).add(handler)
+    },
+    removeListener: (channel, handler) => subscriptions.get(channel)?.delete(handler)
+  }
+}

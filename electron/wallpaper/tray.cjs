@@ -2,10 +2,10 @@
  *
  * 菜单必须包含「退出」：托盘常驻类应用最常见的投诉就是关不掉。
  */
-const { Tray, Menu, nativeImage } = require('electron')
 const path = require('node:path')
 
 function makeIcon() {
+  const { nativeImage } = require('electron')
   return nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'app-icon.png')).resize({ width: 32 })
 }
 
@@ -23,22 +23,13 @@ function makeIcon() {
  * @param {()=>boolean} [deps.isExternalWallpaper]  Windows 换图后等待用户继续
  * @param {()=>string} [deps.getStatus]             副标题/提示文案
  */
-function createTray(deps) {
-  const icon = makeIcon()
-  const tray = new Tray(icon)
-  tray.setToolTip('壁纸轮播')
-
-  /** 当前菜单的纯文本结构，供探针断言（Tray 没有 getContextMenu API） */
-  let lastLabels = []
-  let lastEnabled = []
-
-  function rebuild() {
+function buildTrayItems(deps) {
     const paused = deps.isPaused()
     const suspended = deps.isSuspended ? deps.isSuspended() : false
     const canRotate = deps.canRotate?.() ?? true
     const canPrev = deps.canGoPrevious ? deps.canGoPrevious() : false
     const canNavigate = canRotate && !suspended && !deps.isExternalWallpaper?.()
-    const items = [
+    return [
       {
         label: deps.getStatus ? deps.getStatus() : '壁纸轮播',
         enabled: false
@@ -80,6 +71,16 @@ function createTray(deps) {
         click: () => deps.onQuit()
       }
     ]
+}
+
+function createTray(deps) {
+  const { Tray, Menu } = require('electron')
+  const tray = new Tray(makeIcon())
+  tray.setToolTip('壁纸轮播')
+  let lastLabels = []
+  let lastEnabled = []
+  function rebuild() {
+    const items = buildTrayItems(deps)
     lastLabels = items.map((i) => i.label || `<${i.type}>`)
     // Electron 默认 enabled=true；显式记下来，探针才能断言「上一张」是否置灰
     lastEnabled = items.map((i) => (i.enabled === undefined ? true : i.enabled === true))
@@ -108,4 +109,4 @@ function createTray(deps) {
   }
 }
 
-module.exports = { createTray, makeIcon }
+module.exports = { createTray, makeIcon, buildTrayItems }

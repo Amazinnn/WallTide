@@ -1,5 +1,5 @@
 /* preload.cjs — contextBridge 安全桥 */
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer } = typeof require === 'function' ? require('electron') : window.walltideWebViewTransport
 
 /** IPC 载荷净化：Pinia/Vue 响应式代理无法结构化克隆，统一转纯 JSON。
  *  注意：二进制（ArrayBuffer/TypedArray）不能走 JSON —— 会被 json 化成 {}，

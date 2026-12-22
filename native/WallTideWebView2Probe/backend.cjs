@@ -1,0 +1,236 @@
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const readline = require('node:readline')
+
+const root = path.resolve(process.argv[2])
+const userData = path.resolve(process.argv[3])
+const fixturePlugins = process.argv[4]
+const fromApp = (name) => require(path.join(root, 'electron', name))
+const { openDb } = fromApp('db.cjs')
+const { DownloadManager } = fromApp('ipc/download.cjs')
+const { resolveDownloadDir, defaultDownloadDir } = fromApp('download-dir.cjs')
+const data = fromApp('ipc/data.cjs')
+const net = fromApp('net.cjs')
+const { register } = fromApp('ipc/register.cjs')
+const { initRegistryLive } = fromApp('plugins/init.cjs')
+const { initWallpaper } = fromApp('wallpaper/index.cjs')
+const native = fromApp('wallpaper/native.cjs')
+const { buildTrayItems } = fromApp('wallpaper/tray.cjs')
+const display = JSON.parse(process.env.WALLTIDE_DISPLAY || 'null')
+const useFixtureDesktop = process.env.WALLTIDE_FIXTURE_DESKTOP === '1'
+const motionExecutable = process.env.WALLTIDE_MOTION_EXE
+
+const { Console } = require('node:console')
+global.console = new Console(process.stderr, process.stderr)
+
+function publish(message) {
+  process.stdout.write(JSON.stringify(message, (_key, value) => {
+    if (value instanceof ArrayBuffer) return { walltideBytes: Buffer.from(value).toString('base64') }
+    if (value?.type === 'Buffer' && Array.isArray(value.data)) {
+      return { walltideBytes: Buffer.from(value.data).toString('base64') }
+    }
+    return value
+  }) + '\n')
+}
+
+let hostId = 0
+const hostCalls = new Map()
+function askHost(method, payload) {
+  const hostCall = ++hostId
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      hostCalls.delete(hostCall)
+      reject(new Error(method + '未在规定时间内完成'))
+    }, 12000)
+    hostCalls.set(hostCall, { resolve, reject, timer })
+    publish({ hostCall, method, payload })
+  })
+}
+
+const sessionFetcher = {
+  setProxyUrl() {},
+  async fetchPage(url, options) {
+    try { return { ok: true, ...await askHost('browser:text', { url, timeout: options?.timeout }) } }
+    catch (error) { return { ok: false, error: error.message } }
+  },
+  async fetch(source, url, options) {
+    try { return { ok: true, ...await askHost('browser:bytes', { url, home: options?.home, maxBytes: options?.maxBytes }) } }
+    catch (error) { return { ok: false, error: error.message } }
+  }
+}
+
+const db = openDb(userData)
+db.__gate = net.gate
+net.setProxyUrl(data.getSetting(db, 'proxyUrl', process.env.HTTP_PROXY || process.env.HTTPS_PROXY || 'http://127.0.0.1:7890'))
+const app = { getPath: () => userData }
+const { registry, loader } = initRegistryLive(net, {
+  sessionFetcher,
+  userDir: fixturePlugins || path.join(userData, 'plugins'),
+  onReload: () => publish({ event: 'sources:changed' })
+})
+for (const [id, option] of Object.entries(data.getSetting(db, 'sourceOptions', {}))) {
+  if (registry.has(id)) net.setSourceProxy(id, !!option?.useProxy)
+}
+
+const downloads = new DownloadManager(registry, db, resolveDownloadDir(db, app))
+downloads.sessionFetcher = sessionFetcher
+downloads.onChange(snapshot => publish({ event: 'download:update', payload: snapshot }))
+const handlers = new Map()
+const ipc = {
+  handle: (name, handler) => handlers.set(name, handler),
+  on: (name, handler) => handlers.set(name, handler)
+}
+register(ipc, { db, registry, downloads, net, sessionFetcher, platform: { app },
+  onFavoritesChanged: () => wallpaper?.reloadItems(false) })
+let trayItems = []
+let loginEnabled = false
+function sendTray() {
+  publish({ hostEvent: 'tray:update', items: trayItems,
+    closeToTray: data.getSetting(db, 'wallpaper.trayResident', true) === true })
+}
+async function startupSettings() {
+  const login = await askHost('startup:get', {})
+  loginEnabled = login.openAtLogin
+  return { windows: true, ...login, trayResident: data.getSetting(db, 'wallpaper.trayResident', true) === true }
+}
+ipc.handle('startup:get', startupSettings)
+ipc.handle('startup:set', async (_e, { key, value } = {}) => {
+  if (typeof value !== 'boolean') throw new Error('无效的启动设置')
+  if (key === 'openAtLogin') await askHost('startup:set', { enabled: value })
+  else if (key === 'trayResident') {
+    data.setSetting(db, 'wallpaper.trayResident', value)
+    sendTray()
+  } else throw new Error('无效的启动设置')
+  return startupSettings()
+})
+const renderer = { isDestroyed: () => false, webContents: {
+  isDestroyed: () => false,
+  send: (event, payload) => publish({ event, payload })
+} }
+const encodeSpectrumImage = (bytes) => bytes?.length > 0 && bytes.length <= 48 * 1024 * 1024 ? bytes : null
+let previousFixtureWallpaper = ''
+const nativeWallpaper = useFixtureDesktop ? { ...native,
+  isAvailable: () => true,
+  getWallpaper: () => previousFixtureWallpaper,
+  getFillMode: () => 'fill',
+  getForegroundFullscreen: () => ({ ok: true, fullscreen: false }),
+  apply: (file) => { previousFixtureWallpaper = file; return { ok: true } }
+} : undefined
+
+let spectrumId = 0
+const spectrumFailures = new Map()
+const spectrumPaints = new Map()
+function spectrumFactory(layout, nativeRequest, onFailure, image, version, readCover) {
+  const id = ++spectrumId
+  spectrumFailures.set(id, onFailure)
+  const post = (event, payload) => publish({ nativeEvent: event, payload: { id, ...payload } })
+  const stage = askHost('spectrum:create', { id, layout })
+  let backgroundRevision = 0
+  let disposed = false
+  let running = false
+  spectrumPaints.set(id, ({ active, opacity }) => {
+    running = active
+    if (layout.shape === 'record-ring') {
+      void nativeRequest('recordOpacity', { recordOpacity: opacity / 40 }, false)
+        .catch(error => { if (!disposed) onFailure(error.message) })
+    }
+  })
+
+  async function setBackground(file, _version, loadCover) {
+    if (layout.shape !== 'record-ring' && layout.shape !== 'cover-wave') return
+    const revision = ++backgroundRevision
+    const bytes = await Promise.resolve(loadCover?.() ?? (file && fs.readFile(file))).catch(() => null)
+    if (!disposed && revision === backgroundRevision) post('spectrum:background', { bytes: encodeSpectrumImage(bytes) })
+  }
+
+  void stage.then(() => setBackground(image, version, readCover)).catch(() => {})
+  return {
+    stage, setBackground,
+    frame(audio) {
+      const waveformAudible = layout.shape === 'cover-wave' && (audio.waveformPeak ?? 0) * layout.sensitivity >= 0.016
+      if (!running && !waveformAudible && !audio.bands.some(band => band * layout.sensitivity >= 0.016)) return
+      running = true
+      post('spectrum:frame', { audio })
+    },
+    commit() { post('spectrum:commit') },
+    suspend(suspended) { post('spectrum:suspend', { suspended }) },
+    dispose() {
+      disposed = true
+      spectrumFailures.delete(id)
+      spectrumPaints.delete(id)
+      post('spectrum:dispose')
+    }
+  }
+}
+
+const wallpaper = initWallpaper({
+  app: { ...app, quit: () => publish({ hostEvent: 'window:quit' }) },
+  db, ipcMain: ipc, registry, sessionFetcher, getWin: () => renderer,
+  loginEnabled: () => loginEnabled,
+  showWindow: (openWallpaper = false) => publish({ hostEvent: 'window:show', openWallpaper }),
+  createTray(deps) {
+    const refresh = () => {
+      trayItems = buildTrayItems(deps)
+      sendTray()
+    }
+    refresh()
+    return { refresh, destroy: () => { trayItems = [] } }
+  },
+  nativeWallpaper,
+  primaryScreen: () => display,
+  motionExecutable,
+  spectrumFactory,
+  openPath: (directory) => askHost('shell:openFolder', { directory }),
+  spectrumImages: {
+    encodeSpectrumImage,
+    async readSpectrumBackground(file) {
+      try {
+        if (!file || (await fs.stat(file)).size > 48 * 1024 * 1024) return null
+        return encodeSpectrumImage(await fs.readFile(file))
+      } catch { return null }
+    }
+  }
+})
+let booted = false
+ipc.handle('host:ready', async () => {
+  await startupSettings()
+  if (!booted && !useFixtureDesktop) wallpaper?.boot()
+  booted = true
+  publish({ event: 'wallpaper:state', payload: wallpaper?.state() })
+})
+ipc.handle('host:tray', (_e, index) => trayItems[index]?.click?.())
+ipc.handle('host:spectrumError', (_e, { id, error }) => spectrumFailures.get(id)?.(error))
+ipc.handle('host:spectrumPainted', (_e, payload) => spectrumPaints.get(payload.id)?.(payload))
+
+async function receive(line) {
+  let request
+  try {
+    request = JSON.parse(line, (_key, value) => typeof value?.walltideBytes === 'string'
+      ? Buffer.from(value.walltideBytes, 'base64') : value)
+    if (Number.isSafeInteger(request?.hostReply)) {
+      const call = hostCalls.get(request.hostReply)
+      if (!call) return
+      hostCalls.delete(request.hostReply)
+      clearTimeout(call.timer)
+      if (request.error) call.reject(new Error(request.error))
+      else call.resolve(request.result)
+      return
+    }
+    if (!Number.isSafeInteger(request?.id) || typeof request.channel !== 'string') return
+    const handler = handlers.get(request.channel)
+    if (!handler) throw new Error('通道尚未接入 WebView2 宿主：' + request.channel)
+    const result = await handler({ sender: { id: 1 } }, request.payload)
+    publish({ id: request.id, result: result ?? null })
+  } catch (error) {
+    if (Number.isSafeInteger(request?.id)) publish({ id: request.id, error: error.message })
+  }
+}
+
+const input = readline.createInterface({ input: process.stdin })
+input.on('line', line => { void receive(line) })
+input.on('close', () => {
+  wallpaper?.dispose()
+  loader.close()
+  db.close()
+  process.exit(0)
+})

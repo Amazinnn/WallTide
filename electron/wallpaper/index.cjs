@@ -15,9 +15,7 @@ const repo = require('./repo.cjs')
 const pipelineMod = require('./pipeline.cjs')
 const windowsWallpaper = require('./native.cjs')
 const { createRotation, SKIPPED_FRAME, CANCELLED_FRAME } = require('./rotation.cjs')
-const { createTray } = require('./tray.cjs')
 const { createMotion, transitionOptions, visualOptions, visualProfiles } = require('./motion.cjs')
-const { readSpectrumBackground, encodeSpectrumImage } = require('./spectrum-host.cjs')
 const data = require('../ipc/data.cjs')
 
 /** settings 键（全部走现有 settings 表，key → JSON） */
@@ -68,6 +66,7 @@ function initWallpaper(deps) {
   const { app, db, ipcMain, getWin } = deps
   const native = deps.nativeWallpaper || windowsWallpaper
   if (process.platform !== 'win32') return null
+  const { readSpectrumBackground, encodeSpectrumImage } = deps.spectrumImages ?? require('./spectrum-host.cjs')
   // 探针不在用户托盘里留下图标。
   const noTray = deps.noTray === true
 
@@ -292,6 +291,8 @@ function initWallpaper(deps) {
   let navigating = false
   const motion = deps.motion || createMotion({
     packaged: app.isPackaged,
+    executable: deps.motionExecutable,
+    spectrumFactory: deps.spectrumFactory,
     onBands: bands => send('wallpaper:bands', bands),
     onAudioStatus: error => { audioError = error; notify() },
     onFailure: error => { motionError = error; notify() }
@@ -506,7 +507,7 @@ function initWallpaper(deps) {
     if (noTray) return null
     if (tray) return tray
     try {
-      tray = createTray(trayDeps)
+      tray = (deps.createTray ?? require('./tray.cjs').createTray)(trayDeps)
     } catch {
       tray = null // 托盘建不起来不该让壁纸功能整体失效
     }
@@ -541,6 +542,7 @@ function initWallpaper(deps) {
   let fsTimer = null
   /** 主屏尺寸。Electron 的 screen 必须在 app ready 后取，所以惰性读 */
   function primaryScreen() {
+    if (deps.primaryScreen) return deps.primaryScreen()
     try {
       const { screen } = require('electron')
       const d = screen.getPrimaryDisplay()
@@ -823,9 +825,8 @@ function initWallpaper(deps) {
   })
 
   ipcMain.handle('wallpaper:openFolder', async () => {
-    const { shell } = require('electron')
     try {
-      const error = await shell.openPath(cacheDir())
+      const error = await (deps.openPath ?? require('electron').shell.openPath)(cacheDir())
       return error ? { ok: false, error } : { ok: true }
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) }

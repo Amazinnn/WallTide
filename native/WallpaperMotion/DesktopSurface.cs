@@ -222,7 +222,7 @@ internal sealed class DesktopSurface : IDisposable
             throw new InvalidOperationException("Windows 桌面绘制窗口已失效");
     }
 
-    private static nint Attach(nint window, Rectangle bounds)
+    internal static nint Attach(nint window, Rectangle bounds)
     {
         var root = FindWindow("Progman", null);
         if (root == 0) throw new InvalidOperationException("找不到 Windows 桌面");
@@ -242,11 +242,24 @@ internal sealed class DesktopSurface : IDisposable
         // The transparent spectrum surface must not inherit an opaque GDI backing bitmap.
         SetWindowLong(window, -20, (GetWindowLong(window, -20) & ~0x40000) | 0x082000A0);
         SetParent(window, root);
+        PlaceBelowIcons(window, root, icons, bounds);
+        return root;
+    }
+
+    internal static void RaiseBelowIcons(nint window, Rectangle bounds)
+    {
+        var root = GetParent(window);
+        var icons = FindWindowEx(root, 0, "SHELLDLL_DefView", null);
+        if (root == 0 || icons == 0) throw new InvalidOperationException("找不到 Windows 桌面图标层");
+        PlaceBelowIcons(window, root, icons, bounds);
+    }
+
+    private static void PlaceBelowIcons(nint window, nint root, nint icons, Rectangle bounds)
+    {
         var location = bounds.Location;
         if (GetParent(window) != root || !ScreenToClient(root, ref location) ||
             !SetWindowPos(window, icons, location.X, location.Y, bounds.Width, bounds.Height, 0x10))
             throw new InvalidOperationException("无法把动效放在主屏桌面图标下");
-        return root;
     }
 
     public void Dispose()
