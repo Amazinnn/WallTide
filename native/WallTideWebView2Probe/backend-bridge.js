@@ -24,9 +24,14 @@ function invoke(channel, payload) {
   })
 }
 
-webview.addEventListener('message', ({ data }) => {
-  const message = JSON.parse(JSON.stringify(data), (_key, value) =>
-    typeof value?.walltideBytes === 'string' ? Uint8Array.fromBase64(value.walltideBytes).buffer : value)
+webview.addEventListener('message', ({ data: message }) => {
+  for (const key of ['result', 'payload']) {
+    const payload = message[key]
+    const encoded = payload?.bytes ?? payload
+    if (typeof encoded?.walltideBytes !== 'string') continue
+    const bytes = Uint8Array.fromBase64(encoded.walltideBytes).buffer
+    message[key] = encoded === payload ? bytes : { ...payload, bytes }
+  }
   if (message.event) {
     if (message.event === 'backend:exit') {
       disconnected = true

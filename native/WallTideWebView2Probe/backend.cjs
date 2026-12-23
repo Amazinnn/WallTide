@@ -28,13 +28,17 @@ const motionExecutable = process.env.WALLTIDE_MOTION_EXE
 const { Console } = require('node:console')
 global.console = new Console(process.stderr, process.stderr)
 
-function publish(message) {
-  process.stdout.write(JSON.stringify(message, (_key, value) => {
-    if (value instanceof ArrayBuffer) return { walltideBytes: Buffer.from(value).toString('base64') }
-    if (value?.type === 'Buffer' && Array.isArray(value.data)) {
-      return { walltideBytes: Buffer.from(value.data).toString('base64') }
-    }
-    return value
+function encodeBytes(payload) {
+  const bytes = payload?.bytes ?? payload
+  if (!Buffer.isBuffer(bytes) && !(bytes instanceof ArrayBuffer)) return payload
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
+  const encoded = { walltideBytes: buffer.toString('base64') }
+  return bytes === payload ? encoded : { ...payload, bytes: encoded }
+}
+
+function publish({ payload, result, ...message }) {
+  process.stdout.write(JSON.stringify({
+    ...message, payload: encodeBytes(payload), result: encodeBytes(result)
   }) + '\n')
 }
 

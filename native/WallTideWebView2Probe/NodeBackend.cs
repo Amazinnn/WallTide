@@ -75,7 +75,8 @@ internal sealed class NodeBackend : IDisposable
         web.WebMessageReceived += (_, message) =>
         {
             if (closed || !trustedSource(message.Source)) return;
-            using var json = JsonDocument.Parse(message.WebMessageAsJson);
+            string requestJson = message.WebMessageAsJson;
+            using var json = JsonDocument.Parse(requestJson);
             var request = json.RootElement;
             if (request.ValueKind != JsonValueKind.Object ||
                 !request.TryGetProperty("id", out var id) || !id.TryGetInt32(out int callId) ||
@@ -110,7 +111,7 @@ internal sealed class NodeBackend : IDisposable
                         web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id = callId, result = new { ok = false, canceled = true } }));
                         return;
                     default:
-                        process.StandardInput.WriteLine(message.WebMessageAsJson);
+                        process.StandardInput.WriteLine(requestJson);
                         return;
                 }
                 if (!window.IsDisposed) web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id = callId, result = (object?)null }));

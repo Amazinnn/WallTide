@@ -300,6 +300,9 @@ internal static class Program
                   mode: 'single', folder: 'WebView2 proof', imageId: 'walltide-fixture:one', fillMode: 'fill'
                 })
                 if (!applied.ok) throw Error('Applying a static wallpaper: ' + applied.error)
+                const record = await window.api.wallpaperRecordPreview('single')
+                if (!(record instanceof ArrayBuffer) || new Uint8Array(record)[0] !== 0x89)
+                  throw Error('Saved wallpaper preview did not receive image bytes')
                 const enabled = await window.api.setStartupSetting('openAtLogin', true)
                 if (!enabled.loginAvailable || !enabled.openAtLogin) throw Error('Enable login setting failed')
                 const disabled = await window.api.setStartupSetting('openAtLogin', false)
@@ -308,7 +311,7 @@ internal static class Program
                 if (tray.trayResident) throw Error('Close to tray preference failed')
                 window.backendProof = { search: true, favorite: true, settings: true, binaryDownload: true,
                   staticWallpaper: true, loginSetting: true, traySetting: true, author: true, following: true,
-                  downloadRetry: true, keyboardZoom: true, recommendationWorker: true, preview: true }
+                  downloadRetry: true, keyboardZoom: true, recommendationWorker: true, preview: true, recordPreview: true }
               } catch (error) { window.backendProof = { error: error.message } }
             })()
             """).WaitAsync(token);
