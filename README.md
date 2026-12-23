@@ -28,6 +28,10 @@ npm run dev
 
 要同时生成离线包，传入 `-OfflineWebViewInstaller` 和 `-OfflineDesktopInstaller`，分别指向 [WebView2 Evergreen Standalone Installer x64](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) 和 [.NET Desktop Runtime 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0)。构建产物位于 `release/webview2/`。
 
+更新预览版时，先从托盘退出应用，再运行任一安装包。安装器先在同一磁盘解包，完成后再替换应用目录。更新中断时，在原安装位置重新运行安装包可恢复未完成的目录切换。
+
+成功更新后，安装目录旁会保留以 `.walltide-previous-` 加日期命名的旧程序目录。手动回退时，先退出应用，将当前安装目录改名备份，再将对应的旧程序目录改回原安装目录名。用户数据继续使用原来的预览版数据位置。
+
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。动效组件及音频可视化的第三方项目见 [第三方声明](native/WallpaperMotion/THIRD-PARTY-NOTICES.txt)。来源站点的图片由站点提供，对应权利归原权利人。

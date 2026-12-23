@@ -65,7 +65,8 @@ try {
     Get-ChildItem -Path (Join-Path $modules 'better-sqlite3/prebuilds') -Filter '*.node' |
         Where-Object Name -ne 'win32-x64.node' | Remove-Item
     $nsi = Join-Path $PSScriptRoot 'walltide-webview2.nsi'
-    $common = @('/INPUTCHARSET', 'UTF8', "/DPAYLOAD=$payload", "/DPREREQUISITES=$PSScriptRoot\webview2-prerequisites.ps1")
+    $common = @('/INPUTCHARSET', 'UTF8', "/DPAYLOAD=$payload", "/DPREREQUISITES=$PSScriptRoot\webview2-prerequisites.ps1",
+        "/DINSTALLATION=$PSScriptRoot\webview2-installation.ps1")
     Invoke-Build $makeNsisPath ($common + @("/DOUTPUT=$output\WallTide-WebView2-Preview-Setup.exe", $nsi))
     if ($offline) {
         Invoke-Build $makeNsisPath ($common + @('/DOFFLINE', "/DWEBVIEW_INSTALLER=$OfflineWebViewInstaller",

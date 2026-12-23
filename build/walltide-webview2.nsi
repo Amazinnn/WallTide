@@ -38,6 +38,18 @@ Section
     Abort
   ${EndIf}
   !insertmacro RequireClosed
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "${INSTALLATION}"
+  StrCpy $R1 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\webview2-installation.ps1"'
+  ReadRegStr $0 HKCU "${UNINSTALL}" "InstallLocation"
+  ${If} $0 == $INSTDIR
+    nsExec::ExecToLog '$R1 -Install "$INSTDIR" -Recover'
+    Pop $0
+    ${If} $0 != "0"
+      Goto install_failed
+    ${EndIf}
+  ${EndIf}
   IfFileExists "$INSTDIR\*.*" 0 installer_directory_ok
   IfFileExists "$INSTDIR\Uninstall.exe" 0 installer_directory_in_use
   ReadRegStr $0 HKCU "${UNINSTALL}" "InstallLocation"
@@ -47,8 +59,6 @@ Section
     SetErrorLevel 1
     Abort
   installer_directory_ok:
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR"
   File "${PREREQUISITES}"
   StrCpy $R0 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\webview2-prerequisites.ps1"'
   nsExec::ExecToLog '$R0 -Check'
@@ -73,28 +83,60 @@ Section
       Abort
     ${EndIf}
   ${EndIf}
-  SetOutPath "$INSTDIR"
+  ${GetParent} "$INSTDIR" $R3
+  CreateDirectory "$R3"
   ClearErrors
+  GetTempFileName $R2 "$R3"
+  IfErrors install_failed
+  Delete "$R2"
+  IfErrors install_failed
+  SetOutPath "$R2"
+  IfErrors install_failed
   File /r /x *.pdb /x *.xml "${PAYLOAD}\*"
-  IfErrors 0 +3
-    SetErrorLevel 1
-    Abort
+  IfErrors install_failed
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/VERIFY" $1
+  StrCpy $R4 "0"
   IfErrors +2
+    StrCpy $R4 "1"
+  ${If} $R4 == "0"
+    ClearErrors
+    WriteUninstaller "$R2\Uninstall.exe"
+    IfErrors install_failed
+  ${EndIf}
+  ; Release the staging directory as the process working directory before it is renamed.
+  SetOutPath "$PLUGINSDIR"
+  nsExec::ExecToLog '$R1 -Install "$INSTDIR" -Stage "$R2"'
+  Pop $0
+  ${If} $0 != "0"
+    Goto install_failed
+  ${EndIf}
+  ${If} $R4 == "1"
     Goto installed
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ${EndIf}
+  SetOutPath "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\WallTideWebView2Probe.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "0.1.0-webview2-preview"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  Goto installed
+  install_failed:
+    MessageBox MB_OK|MB_ICONSTOP "未能切换到新版本。安装详情中有错误和恢复位置。" /SD IDOK
+    SetErrorLevel 1
+    Abort
   installed:
 SectionEnd
 
 Section "Uninstall"
   !insertmacro RequireClosed
+  ReadRegStr $0 HKCU "${UNINSTALL}" "InstallLocation"
+  ${If} $0 != $INSTDIR
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请从 Windows 设置中卸载当前登记的 WallTide 预览版。" /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
   DeleteRegValue HKCU "${LOGIN}" "WallTideWebView2Preview"
   DeleteRegValue HKCU "${APPROVED}" "WallTideWebView2Preview"
   DeleteRegKey HKCU "${UNINSTALL}"
