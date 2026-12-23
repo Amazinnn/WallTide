@@ -97,7 +97,7 @@ internal sealed class BrowserSession(string profileDirectory) : IDisposable
         string current = requested.AbsoluteUri;
         ulong? navigationId = null;
         bool receiving = false;
-        bool expectingDownload = false;
+        bool navigationAborted = false;
         string? downloadFile = null;
         int responseStatus = 200;
         CoreWebView2DownloadOperation? download = null;
@@ -118,9 +118,13 @@ internal sealed class BrowserSession(string profileDirectory) : IDisposable
         }
         void Completed(object? _sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            // WebView2 reports ConnectionAborted when the download engine takes over an attachment.
-            if (e.NavigationId != navigationId || receiving ||
-                (expectingDownload && e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted)) return;
+            if (e.NavigationId != navigationId || receiving) return;
+            // The navigation can end before WebView2 reports the attachment as a download.
+            if (maxBytes > 0 && e.HttpStatusCode < 400 && e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted)
+            {
+                navigationAborted = true;
+                return;
+            }
             if (!e.IsSuccess)
                 result.TrySetException(new IOException(e.HttpStatusCode >= 400 ? "HTTP " + e.HttpStatusCode : e.WebErrorStatus.ToString()));
             else if (maxBytes == 0)
@@ -141,7 +145,6 @@ internal sealed class BrowserSession(string profileDirectory) : IDisposable
                      headers.GetHeader("Content-Disposition").StartsWith("attachment", StringComparison.OrdinalIgnoreCase)) ||
                     contentType?.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) == true)
                 {
-                    expectingDownload = true;
                     receiving = false;
                     return;
                 }
@@ -211,6 +214,10 @@ internal sealed class BrowserSession(string profileDirectory) : IDisposable
         {
             web.Navigate(current);
             return await result.Task.WaitAsync(token);
+        }
+        catch (OperationCanceledException) when (navigationAborted && !receiving && !lifetime.IsCancellationRequested)
+        {
+            throw new IOException(CoreWebView2WebErrorStatus.ConnectionAborted.ToString());
         }
         finally
         {
