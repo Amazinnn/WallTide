@@ -2,9 +2,10 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const readline = require('node:readline')
 const { createSessionProxy } = require('./session-proxy.cjs')
+const root = path.resolve(process.argv[2])
 
 // Win32 window geometry must be in physical pixels, like the Electron main process.
-const koffi = require('koffi')
+const koffi = require(require.resolve('koffi', { paths: [root] }))
 const user32 = koffi.load('user32.dll')
 user32.func('SetProcessDpiAwarenessContext', 'bool', ['intptr_t'])(-4)
 
@@ -32,7 +33,6 @@ function primaryScreen() {
   return { ...dipSize(info.bounds), workArea: dipSize(info.work), scaleFactor }
 }
 
-const root = path.resolve(process.argv[2])
 const userData = path.resolve(process.argv[3])
 const fixturePlugins = process.argv[4]
 const fromApp = (name) => require(path.join(root, 'electron', name))
