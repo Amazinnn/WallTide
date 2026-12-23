@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Install,
     [string]$Stage,
+    [ValidateSet('WallTideWebView2Probe.exe', 'Wallpaper App.exe')]
+    [string]$AppExecutable = 'WallTideWebView2Probe.exe',
     [switch]$Recover
 )
 
@@ -46,7 +48,7 @@ try {
         throw 'The staging directory must be a separate directory beside the installation.'
     }
     Assert-LocalDirectory $Stage
-    if (!(Test-Path -LiteralPath (Join-Path $Stage 'WallTideWebView2Probe.exe') -PathType Leaf)) {
+    if (!(Test-Path -LiteralPath (Join-Path $Stage $AppExecutable) -PathType Leaf)) {
         throw 'The staged installation is missing its executable.'
     }
 
@@ -57,6 +59,9 @@ try {
         # Copy only paths absent from the staged payload to preserve custom files.
         & "$env:WINDIR\System32\robocopy.exe" $Install $Stage /E /XC /XN /XO /SL /SJ /R:0 /W:0 /XF $record
         if ($LASTEXITCODE -ge 8) { throw 'Could not preserve files from the existing installation.' }
+        if ($AppExecutable -eq 'Wallpaper App.exe' -and (Get-Process -Name 'Wallpaper App' -ErrorAction SilentlyContinue)) {
+            throw 'Exit Wallpaper App through the system tray before upgrading.'
+        }
         $marker = Join-Path $Install $record
         if (Test-Path -LiteralPath $marker) {
             $existing = Get-Item -LiteralPath $marker -Force

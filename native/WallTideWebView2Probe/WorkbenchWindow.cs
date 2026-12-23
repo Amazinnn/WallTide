@@ -14,7 +14,7 @@ internal sealed class WorkbenchWindow : Form
 
     public WorkbenchWindow()
     {
-        Text = "WallTide";
+        Text = AppIdentity.WindowTitle;
         BackColor = Color.FromArgb(24, 24, 27);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = DpiSize(1440, 900);

@@ -32,6 +32,8 @@ npm run dev
 
 成功更新后，安装目录旁会保留以 `.walltide-previous-` 加日期命名的旧程序目录。手动回退时，先退出应用，将当前安装目录改名备份，再将对应的旧程序目录改回原安装目录名。用户数据继续使用原来的预览版数据位置。
 
+构建脚本的 `-LegacyUpgrade` 生成覆盖升级候选包，供隔离环境验收。它沿用当前用户版 Electron 的登记目录、`Wallpaper App.exe` 路径，以及 `%APPDATA%\wallpaper-app` 数据目录。候选包要求存在旧版安装登记。WebView2 在数据目录里使用独立的浏览器配置。
+
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。动效组件及音频可视化的第三方项目见 [第三方声明](native/WallpaperMotion/THIRD-PARTY-NOTICES.txt)。来源站点的图片由站点提供，对应权利归原权利人。

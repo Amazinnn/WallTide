@@ -7,7 +7,7 @@ internal sealed class ResidentWindow : IDisposable
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ApprovalKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    private const string LoginItem = "WallTideWebView2Preview";
+    private const string LoginItem = AppIdentity.Name;
     private readonly Form window;
     private readonly bool installed;
     private readonly bool fixture;

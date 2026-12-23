@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$MakeNsis,
     [Parameter(Mandatory = $true)][string]$NodeLicense,
     [string]$OfflineWebViewInstaller,
-    [string]$OfflineDesktopInstaller
+    [string]$OfflineDesktopInstaller,
+    [switch]$LegacyUpgrade
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,8 +44,13 @@ try {
     $output = Join-Path $repo 'release\webview2'
     $payload = Join-Path $output ('payload-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $payload -Force | Out-Null
-    Invoke-Build 'dotnet.exe' @('publish', 'native/WallTideWebView2Probe/WallTideWebView2Probe.csproj',
+    $publish = @('publish', 'native/WallTideWebView2Probe/WallTideWebView2Probe.csproj',
         '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $payload)
+    if ($LegacyUpgrade) { $publish += '-p:LegacyUpgrade=true' }
+    Invoke-Build 'dotnet.exe' $publish
+    if ($LegacyUpgrade) {
+        Rename-Item -LiteralPath (Join-Path $payload 'WallTideWebView2Probe.exe') -NewName 'Wallpaper App.exe'
+    }
     $motion = Join-Path $payload 'wallpaper-motion'
     Invoke-Build 'dotnet.exe' @('publish', 'native/WallpaperMotion/WallpaperMotion.csproj',
         '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $motion)
@@ -67,10 +73,15 @@ try {
     $nsi = Join-Path $PSScriptRoot 'walltide-webview2.nsi'
     $common = @('/INPUTCHARSET', 'UTF8', "/DPAYLOAD=$payload", "/DPREREQUISITES=$PSScriptRoot\webview2-prerequisites.ps1",
         "/DINSTALLATION=$PSScriptRoot\webview2-installation.ps1")
-    Invoke-Build $makeNsisPath ($common + @("/DOUTPUT=$output\WallTide-WebView2-Preview-Setup.exe", $nsi))
+    $edition = 'Preview'
+    if ($LegacyUpgrade) {
+        $common += '/DLEGACY_UPGRADE'
+        $edition = 'Upgrade-Candidate'
+    }
+    Invoke-Build $makeNsisPath ($common + @("/DOUTPUT=$output\WallTide-WebView2-$edition-Setup.exe", $nsi))
     if ($offline) {
         Invoke-Build $makeNsisPath ($common + @('/DOFFLINE', "/DWEBVIEW_INSTALLER=$OfflineWebViewInstaller",
-            "/DDESKTOP_INSTALLER=$OfflineDesktopInstaller", "/DOUTPUT=$output\WallTide-WebView2-Preview-Offline-Setup.exe", $nsi))
+            "/DDESKTOP_INSTALLER=$OfflineDesktopInstaller", "/DOUTPUT=$output\WallTide-WebView2-$edition-Offline-Setup.exe", $nsi))
     }
 } finally {
     Pop-Location

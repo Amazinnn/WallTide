@@ -28,14 +28,15 @@ internal static class Program
         }
         string isolatedData = Path.Combine(Path.GetTempPath(), "walltide-webview2-probe-" + Guid.NewGuid().ToString("N"));
         string data = Option(args, "--data-dir=") ?? (backendRoot != null && !probe
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallTideWebView2Preview")
+            ? AppIdentity.DataDirectory
             : isolatedData);
         string profile = Path.Combine(data, "webview");
+        if (residentMode) AppIdentity.Initialize();
         ApplicationConfiguration.Initialize();
         if (args.Contains("--spectrum-probe") || args.Contains("--spectrum-live"))
             return SpectrumProbe.Run(assets, profile, args.Contains("--spectrum-live"));
-        using var activation = residentMode ? new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\WallTideWebView2Preview.Open") : null;
-        using var instance = residentMode ? new Mutex(false, @"Local\WallTideWebView2Preview.Instance") : null;
+        using var activation = residentMode ? new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{AppIdentity.Name}.Open") : null;
+        using var instance = residentMode ? new Mutex(false, $@"Local\{AppIdentity.Name}.Instance") : null;
         if (instance != null && !IsPrimary(instance))
         {
             if (!background) activation!.Set();

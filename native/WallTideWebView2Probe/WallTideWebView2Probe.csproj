@@ -8,6 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(LegacyUpgrade)' == 'true'">
+    <DefineConstants>$(DefineConstants);LEGACY_UPGRADE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
