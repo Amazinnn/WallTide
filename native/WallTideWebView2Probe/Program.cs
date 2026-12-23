@@ -302,7 +302,9 @@ internal static class Program
                 })
                 if (!applied.ok) throw Error('Applying a static wallpaper: ' + applied.error)
                 const record = await window.api.wallpaperRecordPreview('single')
-                if (!(record instanceof ArrayBuffer) || new Uint8Array(record)[0] !== 0x89)
+                const originalBytes = new Uint8Array(fetched.bytes)
+                if (!(record instanceof ArrayBuffer) || record.byteLength !== originalBytes.byteLength ||
+                    !new Uint8Array(record).every((byte, index) => byte === originalBytes[index]))
                   throw Error('Saved wallpaper preview did not receive image bytes')
                 const enabled = await window.api.setStartupSetting('openAtLogin', true)
                 if (!enabled.loginAvailable || !enabled.openAtLogin) throw Error('Enable login setting failed')

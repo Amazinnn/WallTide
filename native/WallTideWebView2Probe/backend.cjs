@@ -1,6 +1,5 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const readline = require('node:readline')
 const { createSessionProxy } = require('./session-proxy.cjs')
 const root = path.resolve(process.argv[2])
 
@@ -51,16 +50,35 @@ const motionExecutable = process.env.WALLTIDE_MOTION_EXE
 
 const { Console } = require('node:console')
 global.console = new Console(process.stderr, process.stderr)
+const MAX_MEDIA_BYTES = 512 * 1024 * 1024
+
+function mediaBytes(payload) {
+  const bytes = payload?.bytes ?? payload
+  if (Buffer.isBuffer(bytes)) return bytes
+  return bytes instanceof ArrayBuffer ? Buffer.from(bytes) : null
+}
 
 function encodeBytes(payload) {
-  const bytes = payload?.bytes ?? payload
-  if (!Buffer.isBuffer(bytes) && !(bytes instanceof ArrayBuffer)) return payload
-  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
-  const encoded = { walltideBytes: buffer.toString('base64') }
-  return bytes === payload ? encoded : { ...payload, bytes: encoded }
+  const bytes = mediaBytes(payload)
+  if (!bytes) return payload
+  const encoded = { walltideBytes: bytes.toString('base64') }
+  return payload?.bytes != null ? { ...payload, bytes: encoded } : encoded
 }
 
 function publish({ payload, result, ...message }) {
+  const field = result === undefined ? 'payload' : 'result'
+  const value = field === 'result' ? result : payload
+  const bytes = mediaBytes(value)
+  if (!message.nativeEvent && bytes && bytes.length >= 768 * 1024 && bytes.length <= MAX_MEDIA_BYTES) {
+    const wrapped = value?.bytes != null
+    const workbenchMedia = { field, wrapped, length: bytes.length }
+    // A media header is followed immediately by its exact byte count.
+    process.stdout.write(JSON.stringify({ ...message, payload, result,
+      [field]: wrapped ? { ...value, bytes: undefined } : null, workbenchMedia
+    }) + '\n')
+    process.stdout.write(bytes)
+    return
+  }
   process.stdout.write(JSON.stringify({
     ...message, payload: encodeBytes(payload), result: encodeBytes(result)
   }) + '\n')
@@ -240,11 +258,8 @@ ipc.handle('host:tray', (_e, index) => trayItems[index]?.click?.())
 ipc.handle('host:spectrumError', (_e, { id, error }) => spectrumFailures.get(id)?.(error))
 ipc.handle('host:spectrumPainted', (_e, payload) => spectrumPaints.get(payload.id)?.(payload))
 
-async function receive(line) {
-  let request
+async function receive(request) {
   try {
-    request = JSON.parse(line, (_key, value) => typeof value?.walltideBytes === 'string'
-      ? Buffer.from(value.walltideBytes, 'base64') : value)
     if (Number.isSafeInteger(request?.hostReply)) {
       const call = hostCalls.get(request.hostReply)
       if (!call) return
@@ -264,12 +279,56 @@ async function receive(line) {
   }
 }
 
-const input = readline.createInterface({ input: process.stdin })
-input.on('line', line => { void receive(line) })
-input.on('close', () => {
+async function readRequests() {
+  let line = []
+  let upload = null
+  for await (let chunk of process.stdin) {
+    while (chunk.length) {
+      if (upload) {
+        const count = chunk.copy(upload.bytes, upload.offset)
+        upload.offset += count
+        chunk = chunk.subarray(count)
+        if (upload.offset === upload.bytes.length) {
+          upload.request.payload.bytes = upload.bytes
+          void receive(upload.request)
+          upload = null
+        }
+        continue
+      }
+      const newline = chunk.indexOf(10)
+      if (newline === -1) {
+        line.push(chunk)
+        break
+      }
+      line.push(chunk.subarray(0, newline))
+      chunk = chunk.subarray(newline + 1)
+      const json = line.length === 1 ? line[0] : Buffer.concat(line)
+      line = []
+      let request
+      try {
+        request = JSON.parse(json, (_key, value) => typeof value?.walltideBytes === 'string'
+          ? Buffer.from(value.walltideBytes, 'base64') : value)
+      } catch { continue }
+      if (request?.channel === 'download:save' && request.uploadLength !== undefined) {
+        const length = request.uploadLength
+        if (!request.payload || !Number.isSafeInteger(length) || length <= 0 || length > MAX_MEDIA_BYTES)
+          throw new Error('无效的图片传输数据')
+        upload = { request, bytes: Buffer.allocUnsafe(length), offset: 0 }
+      } else {
+        void receive(request)
+      }
+    }
+  }
+  if (upload) throw new Error('图片传输提前结束')
+}
+
+readRequests().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+}).finally(() => {
   sessionProxy.close()
   wallpaper?.dispose()
   loader.close()
   db.close()
-  process.exit(0)
+  process.exit()
 })

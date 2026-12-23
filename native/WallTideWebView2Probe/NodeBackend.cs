@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.IO.Pipelines;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -7,9 +9,12 @@ using Microsoft.Web.WebView2.WinForms;
 
 internal sealed class NodeBackend : IDisposable
 {
+    private const int MaxMediaBytes = 512 * 1024 * 1024;
     private readonly Process process;
     private readonly Dictionary<int, (DesktopSpectrum view, JsonElement layout)> spectra = new();
+    private readonly Dictionary<Guid, (int Id, string Request, CoreWebView2SharedBuffer Buffer)> uploads = new();
     private BrowserSession? browserSession;
+    private int navigationGeneration;
     private bool closed;
 
     public NodeBackend(string root, string data, string? plugins, bool fixture)
@@ -47,13 +52,27 @@ internal sealed class NodeBackend : IDisposable
         };
         web.NavigationStarting += (_, navigation) =>
         {
-            if (!navigation.Cancel && trustedSource(navigation.Uri)) resident.NavigationStarted();
+            if (!navigation.Cancel && trustedSource(navigation.Uri))
+            {
+                navigationGeneration++;
+                ClearUploads();
+                resident.NavigationStarted();
+            }
         };
         web.NavigationCompleted += (_, navigation) =>
         {
             if (!navigation.IsSuccess || !trustedSource(web.Source)) return;
             Send("host:ready");
             resident.NavigationCompleted();
+        };
+        web.ProcessFailed += (_, error) =>
+        {
+            if (error.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or
+                CoreWebView2ProcessFailedKind.RenderProcessExited)
+            {
+                navigationGeneration++;
+                ClearUploads();
+            }
         };
         web.NewWindowRequested += (_, request) =>
         {
@@ -90,6 +109,14 @@ internal sealed class NodeBackend : IDisposable
                         if (request.TryGetProperty("payload", out var payload) && payload.ValueKind == JsonValueKind.String)
                             OpenExternal(payload.GetString());
                         break;
+                    case "download:save" when request.TryGetProperty("uploadLength", out var length):
+                        if (!length.TryGetInt32(out int bytes) || bytes <= 0 || bytes > MaxMediaBytes)
+                            throw new InvalidOperationException("无效的图片大小");
+                        PrepareUpload(web, callId, requestJson, bytes);
+                        return;
+                    case "host:mediaReady":
+                        FinishUpload(callId, request.GetProperty("payload"));
+                        return;
                     case "download:pickDir":
                         using (var dialog = new FolderBrowserDialog
                         {
@@ -120,6 +147,60 @@ internal sealed class NodeBackend : IDisposable
         };
     }
 
+    private void PrepareUpload(CoreWebView2 web, int id, string request, int length)
+    {
+        if (uploads.Values.Sum(upload => (long)upload.Buffer.Size) + length > MaxMediaBytes)
+        {
+            web.PostWebMessageAsJson(JsonSerializer.Serialize(new { uploadFallback = id }));
+            return;
+        }
+        var token = Guid.NewGuid();
+        CoreWebView2SharedBuffer? buffer = null;
+        try
+        {
+            buffer = web.Environment.CreateSharedBuffer((ulong)length);
+            web.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadWrite,
+                JsonSerializer.Serialize(new { uploadId = id, uploadToken = token }));
+            uploads.Add(token, (id, request, buffer));
+        }
+        catch (Exception error) when (error is NotImplementedException or COMException)
+        {
+            buffer?.Dispose();
+            web.PostWebMessageAsJson(JsonSerializer.Serialize(new { uploadFallback = id }));
+        }
+    }
+
+    private void FinishUpload(int id, JsonElement payload)
+    {
+        if (!payload.TryGetProperty("uploadToken", out var key) || !key.TryGetGuid(out var token) ||
+            !uploads.TryGetValue(token, out var upload) || upload.Id != id) return;
+        uploads.Remove(token);
+        using var buffer = upload.Buffer;
+        if (!payload.TryGetProperty("ready", out var ready) || ready.ValueKind != JsonValueKind.True)
+            throw new InvalidOperationException("未收到图片数据");
+        using var media = buffer.OpenStream();
+        var input = process.StandardInput;
+        try
+        {
+            input.WriteLine(upload.Request);
+            input.Flush();
+            media.CopyTo(input.BaseStream);
+            input.BaseStream.Flush();
+        }
+        catch
+        {
+            // After a partial write the child cannot distinguish media from the next JSON message.
+            if (!process.HasExited) process.Kill();
+            throw;
+        }
+    }
+
+    private void ClearUploads()
+    {
+        foreach (var upload in uploads.Values) upload.Buffer.Dispose();
+        uploads.Clear();
+    }
+
     private static void OpenExternal(string? url)
     {
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
@@ -139,13 +220,19 @@ internal sealed class NodeBackend : IDisposable
 
     private async Task Receive(CoreWebView2 web, string assets, ResidentWindow resident, Func<string, bool> trustedSource)
     {
+        var output = PipeReader.Create(process.StandardOutput.BaseStream,
+            new StreamPipeReaderOptions(bufferSize: 64 * 1024, leaveOpen: true));
         try
         {
-            while (await process.StandardOutput.ReadLineAsync() is { } message && !closed)
+            while (await ReadMessage(output) is { } message && !closed)
             {
                 using var document = JsonDocument.Parse(message);
                 var payload = document.RootElement;
-                if (payload.TryGetProperty("hostCall", out var call))
+                if (payload.TryGetProperty("workbenchMedia", out var media))
+                {
+                    await PostMedia(web, output, payload, media, trustedSource);
+                }
+                else if (payload.TryGetProperty("hostCall", out var call))
                 {
                     _ = HostRequest(call.GetInt32(), payload.GetProperty("method").GetString()!,
                         payload.GetProperty("payload").Clone(), web.Environment, assets, resident);
@@ -161,44 +248,110 @@ internal sealed class NodeBackend : IDisposable
                         case "window:show": resident.Show(payload.GetProperty("openWallpaper").GetBoolean()); break;
                     }
                 }
-                else if (trustedSource(web.Source) &&
-                    (message.Length < 1024 * 1024 || !TryPostMedia(web, payload)))
-                    web.PostWebMessageAsJson(message);
+                else if (trustedSource(web.Source))
+                    web.PostWebMessageAsJson(Encoding.UTF8.GetString(message));
             }
         }
         catch (Exception error) { if (!closed) Console.Error.WriteLine(error); }
         finally
         {
+            await output.CompleteAsync();
             if (!closed) web.PostWebMessageAsJson("""{"event":"backend:exit"}""");
         }
     }
 
-    private static bool TryPostMedia(CoreWebView2 web, JsonElement payload)
+    private static async Task<byte[]?> ReadMessage(PipeReader output)
     {
-        string field = payload.TryGetProperty("result", out _) ? "result" : "payload";
-        if (!payload.TryGetProperty(field, out var value) || value.ValueKind != JsonValueKind.Object) return false;
-        bool wrapped = value.TryGetProperty("bytes", out var bytes);
-        var encoded = wrapped ? bytes : value;
-        if (encoded.ValueKind != JsonValueKind.Object ||
-            !encoded.TryGetProperty("walltideBytes", out var data) ||
-            data.ValueKind != JsonValueKind.String ||
-            !data.TryGetBytesFromBase64(out var buffer) || buffer.Length == 0) return false;
-
-        var message = payload.EnumerateObject().Where(property => property.Name != field)
-            .ToDictionary(property => property.Name, property => (object)property.Value);
-        if (wrapped) message[field] = value.EnumerateObject().Where(property => property.Name != "bytes")
-            .ToDictionary(property => property.Name, property => property.Value);
-        try
+        while (true)
         {
-            using var shared = web.Environment.CreateSharedBuffer((ulong)buffer.Length);
-            using (var stream = shared.OpenStream()) stream.Write(buffer);
-            web.PostSharedBufferToScript(shared, CoreWebView2SharedBufferAccess.ReadOnly,
-                JsonSerializer.Serialize(new { message, field, wrapped }));
-            return true;
+            var read = await output.ReadAsync();
+            var buffer = read.Buffer;
+            if (buffer.PositionOf((byte)'\n') is { } newline)
+            {
+                var message = buffer.Slice(0, newline).ToArray();
+                output.AdvanceTo(buffer.GetPosition(1, newline));
+                return message;
+            }
+            if (read.IsCompleted)
+            {
+                bool empty = buffer.IsEmpty;
+                output.AdvanceTo(buffer.End);
+                if (empty) return null;
+                throw new EndOfStreamException("后台消息提前结束");
+            }
+            output.AdvanceTo(buffer.Start, buffer.End);
         }
-        catch (Exception error) when (error is NotImplementedException or COMException)
+    }
+
+    private static async Task CopyMedia(PipeReader source, Stream destination, int length)
+    {
+        while (length > 0)
         {
-            return false;
+            var read = await source.ReadAsync();
+            var buffer = read.Buffer;
+            if (read.IsCompleted && buffer.IsEmpty)
+            {
+                source.AdvanceTo(buffer.End);
+                throw new EndOfStreamException("图片传输提前结束");
+            }
+            var chunk = buffer.Slice(0, Math.Min(length, buffer.Length));
+            foreach (var segment in chunk) destination.Write(segment.Span);
+            length -= (int)chunk.Length;
+            source.AdvanceTo(chunk.End);
+        }
+    }
+
+    private async Task PostMedia(CoreWebView2 web, PipeReader output, JsonElement payload, JsonElement media,
+        Func<string, bool> trustedSource)
+    {
+        int length = media.GetProperty("length").GetInt32();
+        if (length <= 0 || length > MaxMediaBytes) throw new InvalidDataException("无效的图片传输大小");
+        if (!trustedSource(web.Source))
+        {
+            await CopyMedia(output, Stream.Null, length);
+            return;
+        }
+        int generation = navigationGeneration;
+        string field = media.GetProperty("field").GetString()!;
+        bool wrapped = media.GetProperty("wrapped").GetBoolean();
+        var message = payload.EnumerateObject().Where(property => property.Name != "workbenchMedia")
+            .ToDictionary(property => property.Name, property => (object)property.Value);
+        CoreWebView2SharedBuffer? shared = null;
+        try { shared = web.Environment.CreateSharedBuffer((ulong)length); }
+        catch (Exception error) when (error is NotImplementedException or COMException) { }
+        using (shared)
+        {
+            using var stream = shared?.OpenStream() ?? new MemoryStream(length);
+            await CopyMedia(output, stream, length);
+            if (closed || generation != navigationGeneration || !trustedSource(web.Source)) return;
+            if (shared != null)
+            {
+                try
+                {
+                    web.PostSharedBufferToScript(shared, CoreWebView2SharedBufferAccess.ReadOnly,
+                        JsonSerializer.Serialize(new { message, field, wrapped }));
+                    return;
+                }
+                catch (Exception error) when (error is NotImplementedException or COMException) { }
+            }
+            byte[] bytes;
+            if (stream is MemoryStream memory) bytes = memory.GetBuffer();
+            else
+            {
+                stream.Position = 0;
+                bytes = new byte[length];
+                stream.ReadExactly(bytes);
+            }
+            var encoded = new { walltideBytes = Convert.ToBase64String(bytes, 0, length) };
+            if (wrapped)
+            {
+                var fields = payload.GetProperty(field).EnumerateObject()
+                    .ToDictionary(property => property.Name, property => (object)property.Value);
+                fields["bytes"] = encoded;
+                message[field] = fields;
+            }
+            else message[field] = encoded;
+            web.PostWebMessageAsJson(JsonSerializer.Serialize(message));
         }
     }
 
@@ -274,6 +427,7 @@ internal sealed class NodeBackend : IDisposable
     public void Dispose()
     {
         closed = true;
+        ClearUploads();
         foreach (var spectrum in spectra.Values) spectrum.view.Dispose();
         browserSession?.Dispose();
         process.StandardInput.Close();
