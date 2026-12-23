@@ -91,7 +91,7 @@ try {
         "/DINSTALLATION=$PSScriptRoot\webview2-installation.ps1")
     $edition = 'Preview'
     if ($LegacyUpgrade) {
-        $common += '/DLEGACY_UPGRADE'
+        $common += @('/DLEGACY_UPGRADE', "/DLEGACY_INVENTORY=$PSScriptRoot\walltide-electron-0.1.0.json")
         $edition = 'Upgrade-Candidate'
     }
     Invoke-Build $makeNsisPath ($common + @("/DNODE_VERSION=$nodeVersion", "/DNODE_HASH=$nodeHash",

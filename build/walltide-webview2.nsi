@@ -64,6 +64,10 @@ Section
   SetOutPath "$PLUGINSDIR"
   File "${INSTALLATION}"
   StrCpy $R1 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\webview2-installation.ps1"'
+  !ifdef LEGACY_INVENTORY
+    File /oname=walltide-electron-0.1.0.json "${LEGACY_INVENTORY}"
+    StrCpy $R1 '$R1 -LegacyInventory "$PLUGINSDIR\walltide-electron-0.1.0.json"'
+  !endif
   ReadRegStr $0 HKCU "${INSTALL_KEY}" "InstallLocation"
   !ifdef LEGACY_UPGRADE
     ${If} $0 == ""

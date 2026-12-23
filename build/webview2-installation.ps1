@@ -3,6 +3,7 @@ param(
     [string]$Stage,
     [ValidateSet('WallTideWebView2Probe.exe', 'Wallpaper App.exe')]
     [string]$AppExecutable = 'WallTideWebView2Probe.exe',
+    [string]$LegacyInventory,
     [switch]$Recover
 )
 
@@ -26,6 +27,49 @@ function Save-Previous {
     $previous = "$Install.walltide-previous-$timestamp-$([Guid]::NewGuid().ToString('N'))"
     [IO.Directory]::Move($pending, $previous)
     Write-Output "Previous installation: $previous"
+}
+
+function Get-LegacyDigest([string]$Relative, [bool]$Directory) {
+    $path = $Install
+    foreach ($part in $Relative.Split('/')) {
+        if ($part -notmatch '^[\w .()-]+$' -or $part -in @('.', '..')) { return }
+        $path = Join-Path $path $part
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if (!$item -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+    }
+    if ($item.PSIsContainer -ne $Directory) { return }
+
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        if (!$Directory) {
+            $stream = [IO.File]::OpenRead($path)
+            try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+            finally { $stream.Dispose() }
+        }
+
+        # Include directory names as well as file contents so custom and empty folders keep the tree.
+        $pendingDirectories = [Collections.Generic.Stack[string]]::new()
+        $entries = [Collections.Generic.List[string]]::new()
+        $pendingDirectories.Push($path)
+        while ($pendingDirectories.Count) {
+            foreach ($child in Get-ChildItem -LiteralPath ($pendingDirectories.Pop()) -Force) {
+                if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+                $name = $child.FullName.Substring($path.Length + 1).Replace('\', '/')
+                if ($child.PSIsContainer) {
+                    $entries.Add("D $name")
+                    $pendingDirectories.Push($child.FullName)
+                } else {
+                    $stream = [IO.File]::OpenRead($child.FullName)
+                    try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+                    finally { $stream.Dispose() }
+                    $entries.Add("F $name $hash")
+                }
+            }
+        }
+        $entries.Sort([StringComparer]::Ordinal)
+        $bytes = [Text.Encoding]::UTF8.GetBytes([string]::Join("`n", $entries))
+        return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
 }
 
 try {
@@ -56,9 +100,31 @@ try {
     $movedPrevious = $false
     if (Test-Path -LiteralPath $Install) {
         Assert-LocalDirectory $Install
-        # Copy only paths absent from the staged payload to preserve custom files.
-        & "$env:WINDIR\System32\robocopy.exe" $Install $Stage /E /XC /XN /XO /SL /SJ /R:0 /W:0 /XF $record
+        $copyOptions = @('/E', '/XC', '/XN', '/XO', '/SL', '/SJ', '/R:0', '/W:0')
+        $omitted = @()
+        if ($LegacyInventory -and $AppExecutable -eq 'Wallpaper App.exe') {
+            $stock = Get-Content -LiteralPath $LegacyInventory -Raw | ConvertFrom-Json
+            $omitted = @(foreach ($group in @('files', 'directories')) {
+                $directory = $group -eq 'directories'
+                foreach ($entry in $stock.$group.PSObject.Properties) {
+                    if ($entry.Value -match '^[a-f0-9]{64}$' -and (Get-LegacyDigest $entry.Name $directory) -ceq $entry.Value) {
+                        [PSCustomObject]@{ Relative = $entry.Name; Directory = $directory; Hash = $entry.Value }
+                    }
+                }
+            })
+        }
+        # Keep custom files and leave verified legacy components in the rollback copy.
+        $skipFiles = @($omitted | Where-Object { !$_.Directory } | ForEach-Object { Join-Path $Install $_.Relative })
+        $skipDirectories = @($omitted | Where-Object Directory | ForEach-Object { Join-Path $Install $_.Relative })
+        $copyOptions += @('/XF', $record) + $skipFiles
+        if ($skipDirectories.Count) { $copyOptions += @('/XD') + $skipDirectories }
+        & "$env:WINDIR\System32\robocopy.exe" $Install $Stage @copyOptions
         if ($LASTEXITCODE -ge 8) { throw 'Could not preserve files from the existing installation.' }
+        foreach ($entry in $omitted) {
+            if ((Get-LegacyDigest $entry.Relative $entry.Directory) -cne $entry.Hash) {
+                throw "The previous installation changed during staging: $($entry.Relative)"
+            }
+        }
         if ($AppExecutable -eq 'Wallpaper App.exe' -and (Get-Process -Name 'Wallpaper App' -ErrorAction SilentlyContinue)) {
             throw 'Exit Wallpaper App through the system tray before upgrading.'
         }

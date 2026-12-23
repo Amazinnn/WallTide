@@ -1,0 +1,28 @@
+{
+  "installerSha256": "c1d9a2837da8e90e61dcf2b6aa371d31d179d3088922792e2062904f2632de3f",
+  "files": {
+    "LICENSE.electron.txt": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+    "LICENSES.chromium.html": "438eec3367c72097014af514ec0b7ddb3c8cc0830f7f699ab396931ed96ee888",
+    "chrome_100_percent.pak": "d3bd0c80348ef27db06e1166f3bc2da9a3ceb18eb43ec1ea4a23bfc0fc613ab5",
+    "chrome_200_percent.pak": "0627475518ecb15650c05a0c438ce27e84568739657f76ad6faf867b5d95ac4f",
+    "d3dcompiler_47.dll": "f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56",
+    "dxcompiler.dll": "c1a1c8f26b93f7ad453c7b3ffbdf9ebb48c6f695f0665095f41eb502eaa7147e",
+    "electron_wer.dll": "e84eb98156b3c52972b21ff58591a7aaa853dfcdf492567ea05d8bcf2933196d",
+    "ffmpeg.dll": "267cb4e0f138e1461555f44030ee9a175fde05638ed9e106ca912bc3e4de4ad1",
+    "icudtl.dat": "e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2",
+    "resources.pak": "0385e425dff4beb67ed7c3c17e0b99eaced230bb898365c87be101b8944ee0b7",
+    "resources/LICENSE-Wallpaper-App.txt": "1126322e2cc8d165adc4c792eeb195717de2bcc7b39be1ce77959d78e87ef685",
+    "resources/app.asar": "d2459a67fc615a30810b72315ea02e1ce9681f96cbec68ccd955817ec9b2b829",
+    "resources/elevate.exe": "9b1fbf0c11c520ae714af8aa9af12cfd48503eedecd7398d8992ee94d1b4dc37",
+    "snapshot_blob.bin": "e92d25d1ff579dd43864d3f949dba86378c0bf242b296d91a964698bbb5ebf09",
+    "v8_context_snapshot.bin": "cf7d5ce2552bc4f0541bb5fba70a2ee0eb59c8b8207a0b3cc3d713767cbebd66",
+    "vk_swiftshader.dll": "e20febf70716a65e50a1f184ba07e5ed6a350f1a17ee3cb6cc514cdfda40797e",
+    "vk_swiftshader_icd.json": "32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9",
+    "vulkan-1.dll": "cb3f6461d0e749908ceb031a2424ea84b644e1361a647b5ff88e3b97170cf873"
+  },
+  "directories": {
+    "locales": "71863ba2644cb949724a3762c7a261e5153d3c63aab4a2aa2edf60e1960fef6d",
+    "resources/app.asar.unpacked": "6193aacc33050a0bd4d9865e5338b0fb27d687a0b80865f9c2174f0655922356",
+    "resources/wallpaper-motion": "1ad75fd0af0842e138d5f1ef0ab8e0768266eaeda959d2bdf367c5586e0f26c3"
+  }
+}
