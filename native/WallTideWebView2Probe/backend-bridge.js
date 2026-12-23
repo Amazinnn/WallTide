@@ -11,27 +11,17 @@ function invoke(channel, payload) {
       return
     }
     const id = ++nextId
-    const message = JSON.parse(JSON.stringify({ id, channel, payload }, (_key, value) => {
-      if (value instanceof ArrayBuffer) return { walltideBytes: new Uint8Array(value).toBase64() }
-      if (ArrayBuffer.isView(value)) {
-        return { walltideBytes: new Uint8Array(value.buffer, value.byteOffset, value.byteLength).toBase64() }
-      }
-      return value
-    }))
+    const bytes = payload?.bytes
+    const view = bytes instanceof ArrayBuffer ? new Uint8Array(bytes)
+      : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null
+    const message = { id, channel, payload: view ? { ...payload, bytes: { walltideBytes: view.toBase64() } } : payload }
     pending.set(id, { resolve, reject })
     try { webview.postMessage(message) }
     catch (error) { pending.delete(id); reject(error) }
   })
 }
 
-webview.addEventListener('message', ({ data: message }) => {
-  for (const key of ['result', 'payload']) {
-    const payload = message[key]
-    const encoded = payload?.bytes ?? payload
-    if (typeof encoded?.walltideBytes !== 'string') continue
-    const bytes = Uint8Array.fromBase64(encoded.walltideBytes).buffer
-    message[key] = encoded === payload ? bytes : { ...payload, bytes }
-  }
+function deliver(message) {
   if (message.event) {
     if (message.event === 'backend:exit') {
       disconnected = true
@@ -47,6 +37,29 @@ webview.addEventListener('message', ({ data: message }) => {
   pending.delete(message.id)
   if (message.error) call.reject(new Error(message.error))
   else call.resolve(message.result)
+}
+
+webview.addEventListener('message', ({ data: message }) => {
+  for (const key of ['result', 'payload']) {
+    const payload = message[key]
+    const encoded = payload?.bytes ?? payload
+    if (typeof encoded?.walltideBytes !== 'string') continue
+    const bytes = Uint8Array.fromBase64(encoded.walltideBytes).buffer
+    message[key] = encoded === payload ? bytes : { ...payload, bytes }
+  }
+  deliver(message)
+})
+
+webview.addEventListener('sharedbufferreceived', (event) => {
+  const { message, field, wrapped } = event.additionalData
+  const buffer = event.getBuffer()
+  try {
+    const bytes = buffer.slice(0)
+    message[field] = wrapped ? { ...message[field], bytes } : bytes
+    deliver(message)
+  } finally {
+    webview.releaseBuffer(buffer)
+  }
 })
 
 window.addEventListener('keydown', (event) => {

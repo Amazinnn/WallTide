@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -47,7 +48,7 @@ internal sealed class NodeBackend : IDisposable
     {
         var web = view.CoreWebView2;
         browserSession = new BrowserSession(sessionProfile);
-        _ = Receive(web, assets, resident);
+        _ = Receive(web, assets, resident, trustedSource);
         resident.Revealed += openWallpaper =>
         {
             NotifyRenderer(web, "win:shown");
@@ -141,7 +142,7 @@ internal sealed class NodeBackend : IDisposable
         if (!closed) web.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name }));
     }
 
-    private async Task Receive(CoreWebView2 web, string assets, ResidentWindow resident)
+    private async Task Receive(CoreWebView2 web, string assets, ResidentWindow resident, Func<string, bool> trustedSource)
     {
         try
         {
@@ -165,13 +166,44 @@ internal sealed class NodeBackend : IDisposable
                         case "window:show": resident.Show(payload.GetProperty("openWallpaper").GetBoolean()); break;
                     }
                 }
-                else web.PostWebMessageAsJson(message);
+                else if (trustedSource(web.Source) &&
+                    (message.Length < 1024 * 1024 || !TryPostMedia(web, payload)))
+                    web.PostWebMessageAsJson(message);
             }
         }
         catch (Exception error) { if (!closed) Console.Error.WriteLine(error); }
         finally
         {
             if (!closed) web.PostWebMessageAsJson("""{"event":"backend:exit"}""");
+        }
+    }
+
+    private static bool TryPostMedia(CoreWebView2 web, JsonElement payload)
+    {
+        string field = payload.TryGetProperty("result", out _) ? "result" : "payload";
+        if (!payload.TryGetProperty(field, out var value) || value.ValueKind != JsonValueKind.Object) return false;
+        bool wrapped = value.TryGetProperty("bytes", out var bytes);
+        var encoded = wrapped ? bytes : value;
+        if (encoded.ValueKind != JsonValueKind.Object ||
+            !encoded.TryGetProperty("walltideBytes", out var data) ||
+            data.ValueKind != JsonValueKind.String ||
+            !data.TryGetBytesFromBase64(out var buffer) || buffer.Length == 0) return false;
+
+        var message = payload.EnumerateObject().Where(property => property.Name != field)
+            .ToDictionary(property => property.Name, property => (object)property.Value);
+        if (wrapped) message[field] = value.EnumerateObject().Where(property => property.Name != "bytes")
+            .ToDictionary(property => property.Name, property => property.Value);
+        try
+        {
+            using var shared = web.Environment.CreateSharedBuffer((ulong)buffer.Length);
+            using (var stream = shared.OpenStream()) stream.Write(buffer);
+            web.PostSharedBufferToScript(shared, CoreWebView2SharedBufferAccess.ReadOnly,
+                JsonSerializer.Serialize(new { message, field, wrapped }));
+            return true;
+        }
+        catch (Exception error) when (error is NotImplementedException or COMException)
+        {
+            return false;
         }
     }
 
