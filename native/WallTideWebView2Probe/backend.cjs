@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const readline = require('node:readline')
+const { createSessionProxy } = require('./session-proxy.cjs')
 
 // Win32 window geometry must be in physical pixels, like the Electron main process.
 const user32 = require('koffi').load('user32.dll')
@@ -39,26 +40,30 @@ function publish(message) {
 
 let hostId = 0
 const hostCalls = new Map()
-function askHost(method, payload) {
+function askHost(method, payload, timeout = 12000) {
   const hostCall = ++hostId
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       hostCalls.delete(hostCall)
       reject(new Error(method + '未在规定时间内完成'))
-    }, 12000)
+    }, timeout)
     hostCalls.set(hostCall, { resolve, reject, timer })
     publish({ hostCall, method, payload })
   })
 }
 
+const sessionProxy = createSessionProxy()
 const sessionFetcher = {
-  setProxyUrl() {},
+  setProxyUrl: sessionProxy.setUrl,
   async fetchPage(url, options) {
-    try { return { ok: true, ...await askHost('browser:text', { url, timeout: options?.timeout }) } }
+    const timeout = Math.min(120000, Math.max(500, Number(options?.timeout) || 30000))
+    try { return { ok: true, ...await askHost('browser:text', { url, timeout, proxy: await sessionProxy.address() }, timeout + 1000) } }
     catch (error) { return { ok: false, error: error.message } }
   },
   async fetch(source, url, options) {
-    try { return { ok: true, ...await askHost('browser:bytes', { url, home: options?.home, maxBytes: options?.maxBytes }) } }
+    try { return { ok: true, ...await askHost('browser:bytes', {
+      url, home: options?.home, maxBytes: options?.maxBytes, proxy: await sessionProxy.address()
+    }, 121000) } }
     catch (error) { return { ok: false, error: error.message } }
   }
 }
@@ -66,6 +71,7 @@ const sessionFetcher = {
 const db = openDb(userData)
 db.__gate = net.gate
 net.setProxyUrl(data.getSetting(db, 'proxyUrl', process.env.HTTP_PROXY || process.env.HTTPS_PROXY || 'http://127.0.0.1:7890'))
+sessionFetcher.setProxyUrl(net.proxyOf())
 const app = { getPath: () => userData }
 const { registry, loader } = initRegistryLive(net, {
   sessionFetcher,
@@ -233,6 +239,7 @@ async function receive(line) {
 const input = readline.createInterface({ input: process.stdin })
 input.on('line', line => { void receive(line) })
 input.on('close', () => {
+  sessionProxy.close()
   wallpaper?.dispose()
   loader.close()
   db.close()

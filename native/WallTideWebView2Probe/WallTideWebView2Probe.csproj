@@ -21,5 +21,6 @@
     <None Update="bridge.js" CopyToOutputDirectory="PreserveNewest" />
     <None Update="backend-bridge.js" CopyToOutputDirectory="PreserveNewest" />
     <None Update="backend.cjs" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="session-proxy.cjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

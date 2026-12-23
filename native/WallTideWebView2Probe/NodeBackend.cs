@@ -43,10 +43,10 @@ internal sealed class NodeBackend : IDisposable
         process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the WallTide backend.");
     }
 
-    public void Connect(WebView2 view, Form window, string assets, ResidentWindow resident, Func<string, bool> trustedSource)
+    public void Connect(WebView2 view, Form window, string assets, string sessionProfile, ResidentWindow resident, Func<string, bool> trustedSource)
     {
         var web = view.CoreWebView2;
-        browserSession = new BrowserSession(web.Environment);
+        browserSession = new BrowserSession(sessionProfile);
         _ = Receive(web, assets, resident);
         resident.Revealed += openWallpaper =>
         {
@@ -188,13 +188,15 @@ internal sealed class NodeBackend : IDisposable
                     break;
                 case "browser:text":
                     var page = await browserSession!.Fetch(args.GetProperty("url").GetString()!,
-                        null, 16 * 1024 * 1024, args.TryGetProperty("timeout", out var timeout) ? timeout.GetInt32() : 10000);
+                        null, 16 * 1024 * 1024, args.TryGetProperty("timeout", out var timeout) ? timeout.GetInt32() : 10000,
+                        args.GetProperty("proxy").GetString());
                     result = new { text = Encoding.UTF8.GetString(page.Bytes), status = page.Status };
                     break;
                 case "browser:bytes":
                     var bytes = await browserSession!.Fetch(args.GetProperty("url").GetString()!,
                         args.TryGetProperty("home", out var home) ? home.GetString() : null,
-                        args.TryGetProperty("maxBytes", out var limit) ? limit.GetInt32() : 64 * 1024 * 1024, 10000);
+                        args.TryGetProperty("maxBytes", out var limit) ? limit.GetInt32() : 64 * 1024 * 1024, 120000,
+                        args.GetProperty("proxy").GetString());
                     result = new { bytes = new { walltideBytes = Convert.ToBase64String(bytes.Bytes) },
                         contentType = bytes.ContentType, status = bytes.Status };
                     break;

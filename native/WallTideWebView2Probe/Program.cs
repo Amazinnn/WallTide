@@ -59,7 +59,10 @@ internal static class Program
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile).WaitAsync(deadline.Token);
+                string workbenchProfile = backendRoot != null && sessionPort == null && sourcePage == null
+                    ? Path.Combine(data, "workbench")
+                    : profile;
+                var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: workbenchProfile).WaitAsync(deadline.Token);
                 await view.EnsureCoreWebView2Async(environment).WaitAsync(deadline.Token);
                 var web = view.CoreWebView2;
                 if (sessionPort != null)
@@ -85,7 +88,7 @@ internal static class Program
                         backendProbe, !background && !probe);
                     backend = new NodeBackend(Path.GetFullPath(backendRoot), data,
                         Option(args, "--fixture-plugins="), window, backendProbe);
-                    backend.Connect(view, window, assets, resident, IsAppPage);
+                    backend.Connect(view, window, assets, profile, resident, IsAppPage);
                     string bridge = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "backend-bridge.js"));
                     string preload = File.ReadAllText(Path.Combine(backendRoot, "electron", "preload.cjs"));
                     await web.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -259,6 +262,12 @@ internal static class Program
                 if (!fetched.ok || new Uint8Array(fetched.bytes)[0] !== 0x89) throw Error('Binary reply did not round trip: ' + fetched.error)
                 const saved = await window.api.downloadSave(post, fetched.bytes, '.png')
                 if (!saved.ok) throw Error('Binary download could not save: ' + saved.error)
+                const nextProxy = await window.api.getSetting('webview2ProofNextProxy', null)
+                if (nextProxy) {
+                  const changed = await window.api.setProxyUrl(nextProxy)
+                  if (!changed.ok || await window.api.proxyUrl() !== nextProxy)
+                    throw Error('The proxy preference did not update')
+                }
                 const queued = await window.api.download({
                   ...post, source_id: 'retry', full_url: new URL('/retry.png', post.full_url).href
                 })
@@ -278,6 +287,14 @@ internal static class Program
                 if (fetched.via === 'session') {
                   const oversize = await window.api.downloadFetchBytes(new URL('/oversize.png', post.full_url).href, post.source)
                   if (oversize.ok || !oversize.error?.includes('字节上限')) throw Error('Oversized attachment was not rejected: ' + oversize.error)
+                }
+                if (nextProxy) {
+                  await window.api.setProxyUrl('http://127.0.0.1:0')
+                  const invalid = await window.api.downloadFetchBytes(post.full_url, post.source)
+                  if (invalid.ok || !invalid.error?.includes('代理地址无效')) throw Error('Invalid proxy did not fail explicitly')
+                  await window.api.setProxyUrl(nextProxy)
+                  const recovered = await window.api.downloadFetchBytes(post.full_url, post.source)
+                  if (!recovered.ok) throw Error('Valid proxy did not recover: ' + recovered.error)
                 }
                 const applied = await window.api.wallpaperApplyNow({
                   mode: 'single', folder: 'WebView2 proof', imageId: 'walltide-fixture:one', fillMode: 'fill'

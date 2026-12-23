@@ -1,45 +1,91 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal sealed class BrowserSession(CoreWebView2Environment environment) : IDisposable
+internal sealed class BrowserSession(string profileDirectory) : IDisposable
 {
     internal record Resource(byte[] Bytes, string? ContentType, int Status);
     private readonly Form window = new() { ShowInTaskbar = false };
     private readonly SemaphoreSlim queue = new(1);
+    private readonly CancellationTokenSource lifetime = new();
     private WebView2? browser;
+    private string? browserProxy;
+    private Task browserExited = Task.CompletedTask;
     private EventHandler<CoreWebView2DownloadStartingEventArgs>? downloadRequest;
 
-    public async Task<Resource> Fetch(string url, string? home, int maxBytes, int timeout)
+    public async Task<Resource> Fetch(string url, string? home, int maxBytes, int timeout, string? proxy)
     {
-        using var deadline = new CancellationTokenSource(Math.Clamp(timeout, 500, 60000));
+        string? proxyEndpoint = ProxyEndpoint(proxy);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        deadline.CancelAfter(Math.Clamp(timeout, 500, 120000));
         var token = deadline.Token;
         await queue.WaitAsync(token);
         try
         {
-            if (browser == null)
-            {
-                var candidate = new WebView2 { Dock = DockStyle.Fill };
-                window.Controls.Add(candidate);
-                _ = window.Handle;
-                try { await candidate.EnsureCoreWebView2Async(environment).WaitAsync(token); }
-                catch
-                {
-                    window.Controls.Remove(candidate);
-                    candidate.Dispose();
-                    throw;
-                }
-                browser = candidate;
-                browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
-                browser.CoreWebView2.DownloadStarting += (sender, e) =>
-                {
-                    if (downloadRequest == null) e.Cancel = true;
-                    else downloadRequest(sender, e);
-                };
-            }
+            await EnsureBrowser(proxyEndpoint, token);
             if (home != null) await Navigate(home, 0, token);
             return await Navigate(url, Math.Clamp(maxBytes, 1, 128 * 1024 * 1024), token);
         }
         finally { queue.Release(); }
+    }
+
+    private static string? ProxyEndpoint(string? proxy)
+    {
+        if (string.IsNullOrWhiteSpace(proxy)) return null;
+        string address = proxy.Trim();
+        if (!address.Contains("://", StringComparison.Ordinal)) address = "http://" + address;
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString() ||
+            uri.Scheme is not ("http" or "https" or "socks4" or "socks5") ||
+            uri.HostNameType == UriHostNameType.Unknown || uri.UserInfo.Length != 0 ||
+            uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+            uri.Host.Any(c => char.IsWhiteSpace(c) || c is '"' or ',' or ';' or '='))
+            throw new ArgumentException("会话代理地址无效");
+        return uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+    }
+
+    private async Task EnsureBrowser(string? proxy, CancellationToken token)
+    {
+        if (browser != null)
+        {
+            if (browserProxy == proxy && !browserExited.IsCompleted) return;
+            window.Controls.Remove(browser);
+            browser.Dispose();
+            browser = null;
+        }
+        // Keep the existing session profile and wait for WebView2 to release it before changing options.
+        await browserExited.WaitAsync(token);
+        var options = new CoreWebView2EnvironmentOptions(
+            additionalBrowserArguments: proxy == null ? "" : "--proxy-server=" + proxy);
+        var environment = await CoreWebView2Environment.CreateAsync(
+            userDataFolder: profileDirectory, options: options).WaitAsync(token);
+        var candidate = new WebView2 { Dock = DockStyle.Fill };
+        window.Controls.Add(candidate);
+        _ = window.Handle;
+        try { await candidate.EnsureCoreWebView2Async(environment).WaitAsync(token); }
+        catch
+        {
+            window.Controls.Remove(candidate);
+            candidate.Dispose();
+            throw;
+        }
+        browser = candidate;
+        browserProxy = proxy;
+        uint processId = browser.CoreWebView2.BrowserProcessId;
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        browserExited = exited.Task;
+        environment.BrowserProcessExited += OnBrowserExited;
+        void OnBrowserExited(object? sender, CoreWebView2BrowserProcessExitedEventArgs args)
+        {
+            if (args.BrowserProcessId != processId) return;
+            environment.BrowserProcessExited -= OnBrowserExited;
+            exited.TrySetResult();
+        }
+
+        browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
+        browser.CoreWebView2.DownloadStarting += (sender, e) =>
+        {
+            if (downloadRequest == null) e.Cancel = true;
+            else downloadRequest(sender, e);
+        };
     }
 
     private async Task<Resource> Navigate(string address, int maxBytes, CancellationToken token)
@@ -196,6 +242,8 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
 
     public void Dispose()
     {
+        lifetime.Cancel();
         window.Dispose();
+        lifetime.Dispose();
     }
 }
