@@ -255,7 +255,7 @@ internal static class Program
                 await window.api.setSetting('webview2Proof', 'persisted')
                 if ((await window.api.getSetting('webview2Proof', null)) !== 'persisted') throw Error('Settings did not persist')
                 const fetched = await window.api.downloadFetchBytes(post.full_url, post.source)
-                if (!fetched.ok || new Uint8Array(fetched.bytes)[0] !== 0x89) throw Error('Binary reply did not round trip')
+                if (!fetched.ok || new Uint8Array(fetched.bytes)[0] !== 0x89) throw Error('Binary reply did not round trip: ' + fetched.error)
                 const saved = await window.api.downloadSave(post, fetched.bytes, '.png')
                 if (!saved.ok) throw Error('Binary download could not save: ' + saved.error)
                 const queued = await window.api.download({
@@ -274,6 +274,10 @@ internal static class Program
                 if (!(await waitForDownload('failed')).error) throw Error('Download failure had no error')
                 await window.api.downloadRetry(queued.id)
                 await waitForDownload('done')
+                if (fetched.via === 'session') {
+                  const oversize = await window.api.downloadFetchBytes(new URL('/oversize.png', post.full_url).href, post.source)
+                  if (oversize.ok || !oversize.error?.includes('字节上限')) throw Error('Oversized attachment was not rejected: ' + oversize.error)
+                }
                 const applied = await window.api.wallpaperApplyNow({
                   mode: 'single', folder: 'WebView2 proof', imageId: 'walltide-fixture:one', fillMode: 'fill'
                 })

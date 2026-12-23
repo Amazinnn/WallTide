@@ -7,6 +7,7 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
     private readonly Form window = new() { ShowInTaskbar = false };
     private readonly SemaphoreSlim queue = new(1);
     private WebView2? browser;
+    private EventHandler<CoreWebView2DownloadStartingEventArgs>? downloadRequest;
 
     public async Task<Resource> Fetch(string url, string? home, int maxBytes, int timeout)
     {
@@ -17,12 +18,23 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
         {
             if (browser == null)
             {
-                browser = new WebView2 { Dock = DockStyle.Fill };
-                window.Controls.Add(browser);
+                var candidate = new WebView2 { Dock = DockStyle.Fill };
+                window.Controls.Add(candidate);
                 _ = window.Handle;
-                await browser.EnsureCoreWebView2Async(environment).WaitAsync(token);
+                try { await candidate.EnsureCoreWebView2Async(environment).WaitAsync(token); }
+                catch
+                {
+                    window.Controls.Remove(candidate);
+                    candidate.Dispose();
+                    throw;
+                }
+                browser = candidate;
                 browser.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
-                browser.CoreWebView2.DownloadStarting += (_, e) => e.Cancel = true;
+                browser.CoreWebView2.DownloadStarting += (sender, e) =>
+                {
+                    if (downloadRequest == null) e.Cancel = true;
+                    else downloadRequest(sender, e);
+                };
             }
             if (home != null) await Navigate(home, 0, token);
             return await Navigate(url, Math.Clamp(maxBytes, 1, 128 * 1024 * 1024), token);
@@ -39,6 +51,10 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
         string current = requested.AbsoluteUri;
         ulong? navigationId = null;
         bool receiving = false;
+        bool expectingDownload = false;
+        string? downloadFile = null;
+        int responseStatus = 200;
+        CoreWebView2DownloadOperation? download = null;
         void Starting(object? _sender, CoreWebView2NavigationStartingEventArgs e)
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || !IsWebUrl(target))
@@ -56,7 +72,9 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
         }
         void Completed(object? _sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (e.NavigationId != navigationId || receiving) return;
+            // WebView2 reports ConnectionAborted when the download engine takes over an attachment.
+            if (e.NavigationId != navigationId || receiving ||
+                (expectingDownload && e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted)) return;
             if (!e.IsSuccess)
                 result.TrySetException(new IOException(e.HttpStatusCode >= 400 ? "HTTP " + e.HttpStatusCode : e.WebErrorStatus.ToString()));
             else if (maxBytes == 0)
@@ -70,6 +88,17 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
             try
             {
                 if (e.Response.StatusCode is < 200 or >= 300) throw new IOException("HTTP " + e.Response.StatusCode);
+                responseStatus = e.Response.StatusCode;
+                var headers = e.Response.Headers;
+                string? contentType = headers.Contains("Content-Type") ? headers.GetHeader("Content-Type") : null;
+                if ((headers.Contains("Content-Disposition") &&
+                     headers.GetHeader("Content-Disposition").StartsWith("attachment", StringComparison.OrdinalIgnoreCase)) ||
+                    contentType?.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    expectingDownload = true;
+                    receiving = false;
+                    return;
+                }
                 using var stream = await e.Response.GetContentAsync().WaitAsync(token) ?? throw new IOException("会话响应没有内容");
                 using var bytes = new MemoryStream();
                 var buffer = new byte[65536];
@@ -78,15 +107,60 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
                     if (bytes.Length + count > maxBytes) throw new IOException("会话响应超过字节上限");
                     bytes.Write(buffer, 0, count);
                 }
-                var headers = e.Response.Headers;
-                result.TrySetResult(new Resource(bytes.ToArray(),
-                    headers.Contains("Content-Type") ? headers.GetHeader("Content-Type") : null, e.Response.StatusCode));
+                result.TrySetResult(new Resource(bytes.ToArray(), contentType, responseStatus));
             }
             catch (Exception error) { result.TrySetException(error); }
         }
+
+        void DownloadStarting(object? _sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            e.Cancel = true;
+            if (maxBytes == 0 || navigationId == null || e.DownloadOperation.Uri != current ||
+                download != null || result.Task.IsCompleted) return;
+            var operation = e.DownloadOperation;
+            if (operation.TotalBytesToReceive > (ulong)maxBytes)
+            {
+                result.TrySetException(new IOException("会话响应超过字节上限"));
+                return;
+            }
+            receiving = true;
+            download = operation;
+            downloadFile = Path.Combine(Path.GetTempPath(), "walltide-" + Guid.NewGuid().ToString("N") + ".tmp");
+            e.ResultFilePath = downloadFile;
+            e.Handled = true;
+            e.Cancel = false;
+            operation.BytesReceivedChanged += DownloadProgress;
+            operation.StateChanged += DownloadState;
+        }
+
+        void DownloadProgress(object? _sender, object _args)
+        {
+            if (download!.BytesReceived > maxBytes)
+            {
+                result.TrySetException(new IOException("会话响应超过字节上限"));
+                download.Cancel();
+            }
+        }
+
+        async void DownloadState(object? _sender, object _args)
+        {
+            try
+            {
+                if (download!.State == CoreWebView2DownloadState.Interrupted)
+                    throw new IOException("会话下载失败：" + download.InterruptReason);
+                if (download.State != CoreWebView2DownloadState.Completed) return;
+                if (new FileInfo(downloadFile!).Length > maxBytes)
+                    throw new IOException("会话响应超过字节上限");
+                var bytes = await File.ReadAllBytesAsync(downloadFile!, token);
+                result.TrySetResult(new Resource(bytes, download.MimeType, responseStatus));
+            }
+            catch (Exception error) { result.TrySetException(error); }
+        }
+
         web.NavigationStarting += Starting;
         web.NavigationCompleted += Completed;
         web.WebResourceResponseReceived += Response;
+        downloadRequest = DownloadStarting;
         try
         {
             web.Navigate(current);
@@ -97,8 +171,24 @@ internal sealed class BrowserSession(CoreWebView2Environment environment) : IDis
             web.NavigationStarting -= Starting;
             web.NavigationCompleted -= Completed;
             web.WebResourceResponseReceived -= Response;
+            downloadRequest = null;
+            if (download != null)
+            {
+                download.BytesReceivedChanged -= DownloadProgress;
+                download.StateChanged -= DownloadState;
+                if (download.State == CoreWebView2DownloadState.InProgress) download.Cancel();
+                DeleteTemporaryFile(downloadFile!);
+                DeleteTemporaryFile(downloadFile! + ".crdownload");
+            }
             web.Stop();
         }
+    }
+
+    private static void DeleteTemporaryFile(string file)
+    {
+        try { File.Delete(file); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static bool IsWebUrl(Uri uri) =>

@@ -9,6 +9,7 @@ Unicode True
 Name "${PRODUCT}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\WallTideWebView2Preview"
+InstallDirRegKey HKCU "${UNINSTALL}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 CRCCheck force
@@ -19,13 +20,15 @@ UninstPage instfiles
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 
 !macro RequireClosed
-  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\WallTideWebView2Preview.Instance") p.r0'
-  ${If} $0 != 0
-    System::Call 'kernel32::CloseHandle(p r0)'
+  System::Call 'kernel32::CreateMutexW(p 0, i 1, w "Local\WallTideWebView2Preview.Instance") p.r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183
     MessageBox MB_OK|MB_ICONEXCLAMATION "请在系统托盘中退出 WallTide WebView2 预览版后重试。" /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
+  ; Keep ownership until this installer or uninstaller exits.
 !macroend
 
 Section
