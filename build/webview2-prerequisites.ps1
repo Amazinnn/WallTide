@@ -1,7 +1,13 @@
 param(
     [switch]$Check,
     [switch]$Offline,
-    [string]$Directory = $PSScriptRoot
+    [string]$Directory = $PSScriptRoot,
+    [string]$StageNode,
+    [string]$PreviousNode,
+    [ValidatePattern('^v\d+\.\d+\.\d+$')][string]$NodeVersion,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$NodeHash,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$Node7zHash,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$NodeZipHash
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,12 +47,61 @@ function Install-Prerequisite($Name, $Url, $Arguments) {
     if ($result.ExitCode -ne 0) { throw "Installer $Name returned $($result.ExitCode)." }
 }
 
+function Test-NodeDigest([string]$File, [string]$Expected) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($File)
+        try { return ([BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '')) -eq $Expected }
+        finally { $stream.Dispose() }
+    } finally { $algorithm.Dispose() }
+}
+
+function Save-NodeArchive([string]$Name, [string]$Hash) {
+    $archive = Join-Path $Directory $Name
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/$NodeVersion/$Name" -OutFile $archive -TimeoutSec 180
+    if (!(Test-NodeDigest $archive $Hash)) { throw 'Node archive checksum did not match.' }
+    return $archive
+}
+
+function Install-AppNode {
+    if (!$NodeVersion -or !$NodeHash -or !$Node7zHash -or !$NodeZipHash) { throw 'The Node runtime inventory is incomplete.' }
+    $destination = Join-Path $StageNode 'node.exe'
+    if ($PreviousNode -and (Test-Path -LiteralPath $PreviousNode -PathType Leaf) -and
+        (Test-NodeDigest $PreviousNode $NodeHash)) {
+        Copy-Item -LiteralPath $PreviousNode -Destination $destination
+    } else {
+        $name = "node-$NodeVersion-win-x64"
+        $entry = "$name/node.exe"
+        $tar = Join-Path $env:WINDIR 'System32\tar.exe'
+        if (Test-Path -LiteralPath $tar -PathType Leaf) {
+            $archive = Save-NodeArchive "$name.7z" $Node7zHash
+            & $tar -xf $archive -C $Directory $entry
+            if ($LASTEXITCODE -eq 0) {
+                Move-Item -LiteralPath (Join-Path $Directory $entry) -Destination $destination
+            }
+        }
+        if (!(Test-Path -LiteralPath $destination -PathType Leaf)) {
+            $archive = Save-NodeArchive "$name.zip" $NodeZipHash
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+            try { [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($entry), $destination) }
+            finally { $zip.Dispose() }
+        }
+    }
+    if (!(Test-NodeDigest $destination $NodeHash)) { throw 'Node executable checksum did not match.' }
+}
+
 try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    if ($StageNode) {
+        Install-AppNode
+        exit 0
+    }
     if ($Check) {
         if ((Test-DesktopRuntime) -and (Test-WebViewRuntime)) { exit 0 }
         exit 1
     }
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     if (!(Test-DesktopRuntime)) {
         $desktopUrl = $null
         if (!$Offline) {

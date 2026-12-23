@@ -119,6 +119,16 @@ Section
       Abort
     ${EndIf}
   ${EndIf}
+  !ifdef NODE_VERSION
+    DetailPrint "正在准备 WallTide 自带的 Node.js 运行时。"
+    nsExec::ExecToLog '$R0 -StageNode "$PLUGINSDIR" -PreviousNode "$INSTDIR\node.exe" -NodeVersion "${NODE_VERSION}" -NodeHash "${NODE_HASH}" -Node7zHash "${NODE_7Z_HASH}" -NodeZipHash "${NODE_ZIP_HASH}"'
+    Pop $0
+    ${If} $0 != "0"
+      MessageBox MB_OK|MB_ICONSTOP "Node.js 运行时准备失败。请检查网络后重试，或使用完整离线包。" /SD IDOK
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
+  !endif
   ${GetParent} "$INSTDIR" $R3
   CreateDirectory "$R3"
   ClearErrors
@@ -128,8 +138,15 @@ Section
   IfErrors install_failed
   SetOutPath "$R2"
   IfErrors install_failed
-  File /r /x *.pdb /x *.xml "${PAYLOAD}\*"
-  IfErrors install_failed
+  !ifdef NODE_VERSION
+    File /r /x *.pdb /x *.xml /x node.exe "${PAYLOAD}\*"
+    IfErrors install_failed
+    CopyFiles /SILENT "$PLUGINSDIR\node.exe" "$R2"
+    IfErrors install_failed
+  !else
+    File /r /x *.pdb /x *.xml "${PAYLOAD}\*"
+    IfErrors install_failed
+  !endif
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/VERIFY" $1

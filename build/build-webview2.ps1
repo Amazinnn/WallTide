@@ -40,6 +40,22 @@ Push-Location $repo
 try {
     $node = (Get-Command node.exe).Source
     Invoke-Build $node @('-e', 'if (process.arch !== "x64") process.exit(1); new (require("better-sqlite3"))(":memory:").close(); require("koffi");')
+    $nodeVersion = & $node --version
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v\d+\.\d+\.\d+$') { throw 'Use an official Node.js release.' }
+    $nodeSignature = Get-AuthenticodeSignature -LiteralPath $node
+    if ($nodeSignature.Status -ne 'Valid' -or $nodeSignature.SignerCertificate.Subject -notmatch '(?:^|, )O=OpenJS Foundation(?:,|$)') {
+        throw 'The Node executable must be an official OpenJS Foundation build.'
+    }
+    $nodeManifest = Invoke-RestMethod -Uri "https://nodejs.org/dist/$nodeVersion/SHASUMS256.txt" -TimeoutSec 30
+    $nodeHashes = @{}
+    foreach ($line in $nodeManifest -split '\r?\n') {
+        if ($line -match '^(?<Hash>[a-fA-F0-9]{64})\s+(?<File>\S+)$') { $nodeHashes[$Matches.File] = $Matches.Hash }
+    }
+    $nodeHash = (Get-FileHash -LiteralPath $node).Hash
+    $nodeArchive = "node-$nodeVersion-win-x64"
+    if ($nodeHashes['win-x64/node.exe'] -ne $nodeHash -or !$nodeHashes["$nodeArchive.7z"] -or !$nodeHashes["$nodeArchive.zip"]) {
+        throw "Could not match the packaged executable and archives to the official Node.js $nodeVersion inventory."
+    }
     Invoke-Build 'npm.cmd' @('run', 'build')
     $output = Join-Path $repo 'release\webview2'
     $payload = Join-Path $output ('payload-' + [Guid]::NewGuid().ToString('N'))
@@ -78,7 +94,9 @@ try {
         $common += '/DLEGACY_UPGRADE'
         $edition = 'Upgrade-Candidate'
     }
-    Invoke-Build $makeNsisPath ($common + @("/DOUTPUT=$output\WallTide-WebView2-$edition-Setup.exe", $nsi))
+    Invoke-Build $makeNsisPath ($common + @("/DNODE_VERSION=$nodeVersion", "/DNODE_HASH=$nodeHash",
+        "/DNODE_7Z_HASH=$($nodeHashes["$nodeArchive.7z"])", "/DNODE_ZIP_HASH=$($nodeHashes["$nodeArchive.zip"])",
+        "/DOUTPUT=$output\WallTide-WebView2-$edition-Setup.exe", $nsi))
     if ($offline) {
         Invoke-Build $makeNsisPath ($common + @('/DOFFLINE', "/DWEBVIEW_INSTALLER=$OfflineWebViewInstaller",
             "/DDESKTOP_INSTALLER=$OfflineDesktopInstaller", "/DOUTPUT=$output\WallTide-WebView2-$edition-Offline-Setup.exe", $nsi))

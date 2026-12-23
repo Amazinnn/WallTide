@@ -18,9 +18,9 @@ npm run dev
 
 ## WebView2 迁移预览
 
-预览版使用独立的安装位置与用户数据目录。在线和离线安装包使用相同的应用文件。在线包在缺少组件时下载 WebView2 与 .NET Desktop Runtime，离线包携带这两个运行时的安装程序。
+预览版使用独立的安装位置与用户数据目录。在线包约 6 MiB，安装时会下载缺少的 WebView2、.NET Desktop Runtime 和应用所用的 Node.js。Node.js 的 7z 下载约 22 MiB，系统无法解包时会下载 ZIP。运行时放在应用目录，更新时可复用相同版本的文件。完整离线包约 365 MiB，内含全部运行时。两种方式安装后的应用文件一致。
 
-从干净检出运行 `npm ci --ignore-scripts`，然后调用以下脚本。预览版使用所锁定的 SQLite 依赖自带的 Windows x64 二进制。使用 Windows x64 的 Node.js 24 和 .NET 8 SDK，并提供 NSIS 3 的 `makensis.exe` 及正在使用的 Node.js 版本附带的 `LICENSE`。
+从干净检出运行 `npm ci --ignore-scripts`，然后调用以下脚本。预览版使用所锁定的 SQLite 依赖自带的 Windows x64 二进制。使用官方 Windows x64 Node.js 24 和 .NET 8 SDK，并提供 NSIS 3 的 `makensis.exe` 及正在使用的 Node.js 版本附带的 `LICENSE`。构建时会从 Node.js 官网读取该版本的校验值。
 
 ```powershell
 & .\build\build-webview2.ps1 -MakeNsis C:\tools\NSIS\makensis.exe -NodeLicense C:\tools\node\LICENSE
