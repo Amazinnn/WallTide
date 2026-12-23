@@ -8,6 +8,8 @@ internal sealed class ResidentWindow : IDisposable
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ApprovalKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private const string LoginItem = AppIdentity.Name;
+    private const int SwShow = 5;
+    private const int SwRestore = 9;
     private readonly Form window;
     private readonly bool installed;
     private readonly bool fixture;
@@ -117,11 +119,11 @@ internal sealed class ResidentWindow : IDisposable
         openWallpaperRequested |= openWallpaper;
         if (!rendererReady) return;
         showRequested = false;
-        if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal;
+        if (window.WindowState == FormWindowState.Minimized) ShowWindow(window.Handle, SwRestore);
         window.Opacity = 1;
         window.ShowInTaskbar = true;
         window.Show();
-        if (!IsWindowVisible(window.Handle)) ShowWindow(window.Handle, 5);
+        if (!IsWindowVisible(window.Handle)) ShowWindow(window.Handle, SwShow);
         window.Activate();
         Revealed?.Invoke(openWallpaperRequested);
         openWallpaperRequested = false;
