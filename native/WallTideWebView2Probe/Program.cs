@@ -64,7 +64,7 @@ internal static class Program
                     : null;
                 string workbenchProfile = appRoot == null ? profile : Path.Combine(data, "workbench");
                 if (appRoot != null)
-                    backend = new NodeBackend(appRoot, data, Option(args, "--fixture-plugins="), window, backendProbe);
+                    backend = new NodeBackend(appRoot, data, Option(args, "--fixture-plugins="), backendProbe);
                 var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: workbenchProfile).WaitAsync(deadline.Token);
                 await view.EnsureCoreWebView2Async(environment).WaitAsync(deadline.Token);
                 var web = view.CoreWebView2;

@@ -12,7 +12,7 @@ internal sealed class NodeBackend : IDisposable
     private BrowserSession? browserSession;
     private bool closed;
 
-    public NodeBackend(string root, string data, string? plugins, Form window, bool fixture)
+    public NodeBackend(string root, string data, string? plugins, bool fixture)
     {
         string bundledNode = Path.Combine(AppContext.BaseDirectory, "node.exe");
         var start = new ProcessStartInfo(File.Exists(bundledNode) ? bundledNode : "node")
@@ -25,15 +25,6 @@ internal sealed class NodeBackend : IDisposable
             StandardOutputEncoding = Encoding.UTF8
         };
         start.Environment.Remove("ELECTRON_RUN_AS_NODE");
-        var screen = Screen.PrimaryScreen;
-        double scaleFactor = window.DeviceDpi / 96.0;
-        if (screen != null) start.Environment["WALLTIDE_DISPLAY"] = JsonSerializer.Serialize(new
-        {
-            width = (int)Math.Round(screen.Bounds.Width / scaleFactor),
-            height = (int)Math.Round(screen.Bounds.Height / scaleFactor),
-            scaleFactor,
-            workArea = new { width = (int)Math.Round(screen.WorkingArea.Width / scaleFactor), height = (int)Math.Round(screen.WorkingArea.Height / scaleFactor) }
-        });
         if (fixture) start.Environment["WALLTIDE_FIXTURE_DESKTOP"] = "1";
         var motion = Path.Combine(AppContext.BaseDirectory, "wallpaper-motion", "WallpaperMotion.exe");
         if (File.Exists(motion)) start.Environment["WALLTIDE_MOTION_EXE"] = motion;
@@ -100,7 +91,11 @@ internal sealed class NodeBackend : IDisposable
                             OpenExternal(payload.GetString());
                         break;
                     case "download:pickDir":
-                        using (var dialog = new FolderBrowserDialog { Description = "选择保存位置" })
+                        using (var dialog = new FolderBrowserDialog
+                        {
+                            Description = "选择保存位置",
+                            UseDescriptionForTitle = true
+                        })
                         {
                             if (dialog.ShowDialog(window) == DialogResult.OK)
                             {

@@ -4,8 +4,33 @@ const readline = require('node:readline')
 const { createSessionProxy } = require('./session-proxy.cjs')
 
 // Win32 window geometry must be in physical pixels, like the Electron main process.
-const user32 = require('koffi').load('user32.dll')
+const koffi = require('koffi')
+const user32 = koffi.load('user32.dll')
 user32.func('SetProcessDpiAwarenessContext', 'bool', ['intptr_t'])(-4)
+
+const point = koffi.struct({ x: 'int32', y: 'int32' })
+const rect = koffi.struct({ left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' })
+const monitorInfo = koffi.struct({ size: 'uint32', bounds: rect, work: rect, flags: 'uint32' })
+const monitorFromPoint = user32.func('MonitorFromPoint', 'void *', [point, 'uint32'])
+const getMonitorInfo = user32.func('GetMonitorInfoW', 'int32', ['void *', koffi.inout(koffi.pointer(monitorInfo))])
+const getMonitorDpi = koffi.load('shcore.dll').func('GetDpiForMonitor', 'int32', [
+  'void *', 'int32', koffi.out(koffi.pointer('uint32')), koffi.out(koffi.pointer('uint32'))
+])
+
+function primaryScreen() {
+  // The primary monitor contains the desktop origin. Read it again after monitor or DPI changes.
+  const monitor = monitorFromPoint({ x: 0, y: 0 }, 1) // MONITOR_DEFAULTTOPRIMARY
+  const info = { size: koffi.sizeof(monitorInfo), bounds: {}, work: {}, flags: 0 }
+  const dpiX = [0]
+  const dpiY = [0]
+  if (!monitor || !getMonitorInfo(monitor, info) || getMonitorDpi(monitor, 0, dpiX, dpiY) !== 0 || !dpiX[0]) return null
+  const scaleFactor = dpiX[0] / 96
+  const dipSize = ({ left, top, right, bottom }) => ({
+    width: Math.ceil(right / scaleFactor) - Math.floor(left / scaleFactor),
+    height: Math.ceil(bottom / scaleFactor) - Math.floor(top / scaleFactor)
+  })
+  return { ...dipSize(info.bounds), workArea: dipSize(info.work), scaleFactor }
+}
 
 const root = path.resolve(process.argv[2])
 const userData = path.resolve(process.argv[3])
@@ -21,7 +46,6 @@ const { initRegistryLive } = fromApp('plugins/init.cjs')
 const { initWallpaper } = fromApp('wallpaper/index.cjs')
 const native = fromApp('wallpaper/native.cjs')
 const { buildTrayItems } = fromApp('wallpaper/tray.cjs')
-const display = JSON.parse(process.env.WALLTIDE_DISPLAY || 'null')
 const useFixtureDesktop = process.env.WALLTIDE_FIXTURE_DESKTOP === '1'
 const motionExecutable = process.env.WALLTIDE_MOTION_EXE
 
@@ -191,7 +215,7 @@ const wallpaper = initWallpaper({
     return { refresh, destroy: () => { trayItems = [] } }
   },
   nativeWallpaper,
-  primaryScreen: () => display,
+  primaryScreen,
   motionExecutable,
   spectrumFactory,
   openPath: (directory) => askHost('shell:openFolder', { directory }),
