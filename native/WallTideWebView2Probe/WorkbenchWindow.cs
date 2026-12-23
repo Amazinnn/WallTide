@@ -17,9 +17,11 @@ internal sealed class WorkbenchWindow : Form
         Text = AppIdentity.WindowTitle;
         BackColor = Color.FromArgb(24, 24, 27);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = DpiSize(1440, 900);
         MinimumSize = DpiSize(760, 360);
         RefreshFrame();
+        // The non-client override makes the window bounds the client area.
+        var content = DpiSize(1440, 900);
+        Size = new Size(content.Width + Padding.Horizontal, content.Height + Padding.Vertical);
     }
 
     private Size DpiSize(int width, int height) => new(width * DeviceDpi / 96, height * DeviceDpi / 96);
@@ -27,9 +29,18 @@ internal sealed class WorkbenchWindow : Form
 
     private void RefreshFrame()
     {
-        Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(ResizeBorder);
+        var workArea = Screen.FromControl(this).WorkingArea;
+        if (WindowState == FormWindowState.Maximized)
+        {
+            // Windows maximizes the frame past the work area to hide its resize border.
+            var visible = Rectangle.Intersect(ClientRectangle, RectangleToClient(workArea));
+            if (!visible.IsEmpty)
+                Padding = new Padding(visible.Left, visible.Top, ClientSize.Width - visible.Right, ClientSize.Height - visible.Bottom);
+            return;
+        }
+        Padding = new Padding(ResizeBorder);
         if (WindowState == FormWindowState.Normal)
-            MaximizedBounds = Screen.FromControl(this).WorkingArea;
+            MaximizedBounds = workArea;
     }
 
     protected override void OnResize(EventArgs e)

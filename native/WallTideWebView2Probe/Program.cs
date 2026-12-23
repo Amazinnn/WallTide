@@ -59,9 +59,12 @@ internal static class Program
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                string workbenchProfile = backendRoot != null && sessionPort == null && sourcePage == null
-                    ? Path.Combine(data, "workbench")
-                    : profile;
+                string? appRoot = backendRoot != null && sessionPort == null && sourcePage == null
+                    ? Path.GetFullPath(backendRoot)
+                    : null;
+                string workbenchProfile = appRoot == null ? profile : Path.Combine(data, "workbench");
+                if (appRoot != null)
+                    backend = new NodeBackend(appRoot, data, Option(args, "--fixture-plugins="), window, backendProbe);
                 var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: workbenchProfile).WaitAsync(deadline.Token);
                 await view.EnsureCoreWebView2Async(environment).WaitAsync(deadline.Token);
                 var web = view.CoreWebView2;
@@ -78,19 +81,17 @@ internal static class Program
                 web.SetVirtualHostNameToFolderMapping("walltide-probe.invalid", Path.GetFullPath(assets),
                     CoreWebView2HostResourceAccessKind.Deny);
                 web.NavigationStarting += (_, navigation) => navigation.Cancel = !IsAppPage(navigation.Uri);
-                if (backendRoot != null)
+                if (appRoot != null && backend != null)
                 {
                     web.Settings.IsNonClientRegionSupportEnabled = true;
                     web.Settings.IsZoomControlEnabled = false;
                     web.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
-                    resident = new ResidentWindow(window, Path.GetFullPath(backendRoot),
-                        string.Equals(Path.GetFullPath(backendRoot), packagedBackend, StringComparison.OrdinalIgnoreCase),
+                    resident = new ResidentWindow(window, appRoot,
+                        string.Equals(appRoot, packagedBackend, StringComparison.OrdinalIgnoreCase),
                         backendProbe, !background && !probe);
-                    backend = new NodeBackend(Path.GetFullPath(backendRoot), data,
-                        Option(args, "--fixture-plugins="), window, backendProbe);
                     backend.Connect(view, window, assets, profile, resident, IsAppPage);
                     string bridge = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "backend-bridge.js"));
-                    string preload = File.ReadAllText(Path.Combine(backendRoot, "electron", "preload.cjs"));
+                    string preload = File.ReadAllText(Path.Combine(appRoot, "electron", "preload.cjs"));
                     await web.AddScriptToExecuteOnDocumentCreatedAsync(
                         "(() => { if (location.origin !== " + JsonSerializer.Serialize(Origin) + " || window.top !== window) return;\n" +
                         "(() => {\n" + bridge + "\n})();\n" + preload + "\ndelete window.walltideWebViewTransport;\n})();").WaitAsync(deadline.Token);
