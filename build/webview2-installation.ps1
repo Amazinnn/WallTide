@@ -50,9 +50,10 @@ try {
         throw 'The staged installation is missing its executable.'
     }
 
+    if (Test-Path -LiteralPath $pending) { throw 'A previous installation still needs recovery.' }
+    $movedPrevious = $false
     if (Test-Path -LiteralPath $Install) {
         Assert-LocalDirectory $Install
-        if (Test-Path -LiteralPath $pending) { throw 'A previous installation still needs recovery.' }
         # Copy only paths absent from the staged payload to preserve custom files.
         & "$env:WINDIR\System32\robocopy.exe" $Install $Stage /E /XC /XN /XO /SL /SJ /R:0 /W:0 /XF $record
         if ($LASTEXITCODE -ge 8) { throw 'Could not preserve files from the existing installation.' }
@@ -67,15 +68,16 @@ try {
             Set-Content -LiteralPath $marker -Value $Install -NoNewline -Encoding UTF8
         }
         [IO.Directory]::Move($Install, $pending)
+        $movedPrevious = $true
     }
 
     try {
         [IO.Directory]::Move($Stage, $Install)
     } catch {
-        if (Test-Path -LiteralPath $pending) { [IO.Directory]::Move($pending, $Install) }
+        if ($movedPrevious) { [IO.Directory]::Move($pending, $Install) }
         throw
     }
-    if (Test-Path -LiteralPath $pending) {
+    if ($movedPrevious) {
         # The recovery name remains usable if antivirus locks the previous directory.
         try { Save-Previous } catch { Write-Warning $_ }
     }

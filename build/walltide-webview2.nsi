@@ -11,7 +11,11 @@ OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\WallTideWebView2Preview"
 InstallDirRegKey HKCU "${UNINSTALL}" "InstallLocation"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+!ifdef OFFLINE
+  SetCompressor lzma
+!else
+  SetCompressor /SOLID lzma
+!endif
 CRCCheck force
 Page directory
 Page instfiles
@@ -66,8 +70,10 @@ Section
   ${If} $0 != "0"
     DetailPrint "正在安装 WallTide 所需的运行时。"
     !ifdef OFFLINE
+      SetCompress off
       File /oname=desktop-runtime.exe "${DESKTOP_INSTALLER}"
       File /oname=webview2-runtime.exe "${WEBVIEW_INSTALLER}"
+      SetCompress auto
       nsExec::ExecToLog '$R0 -Offline'
     !else
       nsExec::ExecToLog '$R0'
