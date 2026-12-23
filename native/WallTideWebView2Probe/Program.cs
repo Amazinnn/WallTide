@@ -325,10 +325,9 @@ internal static class Program
 
     private static async Task VerifyZoom(CoreWebView2 web, string key, double expected, CancellationToken token)
     {
-        await web.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
-            JsonSerializer.Serialize(new { type = "keyDown", key, modifiers = 2 })).WaitAsync(token);
-        await web.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
-            JsonSerializer.Serialize(new { type = "keyUp", key, modifiers = 2 })).WaitAsync(token);
+        // The probe leaves its window in the background, so it cannot depend on keyboard focus.
+        string options = JsonSerializer.Serialize(new { key, ctrlKey = true, bubbles = true, cancelable = true });
+        await web.ExecuteScriptAsync($"document.body.dispatchEvent(new KeyboardEvent('keydown', {options}))").WaitAsync(token);
         await WaitFor(() => web.ExecuteScriptAsync(
             FormattableString.Invariant($"Math.abs(devicePixelRatio - {expected}) < 0.01")), token);
     }
